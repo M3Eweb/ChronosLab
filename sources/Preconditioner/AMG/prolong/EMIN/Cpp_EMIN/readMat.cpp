@@ -1,143 +1,120 @@
-#include <stdio.h>
-#include <stdlib.h>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include "readMat.h"
 
-/* Header structure */
-struct header { int nr,nt; };
+// Fixed-width on-disk binary structures matching legacy 32-bit CSR format.
+struct header { int32_t nr, nt; };
+struct row { int32_t ii, jj; double aa; };
 
-/* Row structure */
-struct row { int ii,jj; double aa; };
-
-void irow2iat(int nr,int nt,int *irow,int *iat)
-{
-  int j,k,irow_old,irow_new;
-  irow_old = 0;
-  for (k=0;k<nt;k++) {
-    irow_new = irow[k];
-    if (irow_new > irow_old) {
-      for (j=irow_old;j<irow_new;j++)
-        iat[j] = k;
-      irow_old = irow_new;
+static void irow2iat(iReg nr, iExt nt, const iReg *irow, iExt *iat) {
+    iReg irow_old = 0;
+    for (iExt k = 0; k < nt; ++k) {
+        iReg irow_new = irow[k];
+        if (irow_new > irow_old) {
+            for (iReg j = irow_old; j < irow_new; ++j) iat[j] = k;
+            irow_old = irow_new;
+        }
     }
-  }
-  k = nt;
-  for (j=irow_old;j<nr+1;j++)
-    iat[j] = k;
+    for (iReg j = irow_old; j <= nr; ++j) iat[j] = nt;
 }
 
-int readBinaryMatrix(const char *filename, int *nr, int *nc, int *nt,
-                     int **iat, int **ja, double **coef)
-{
-  int ierr = 0;
-  FILE *fid;
-  fid = fopen(filename, "rb");
-  if (!fid) {
-    ierr = -1;
-    return(ierr);
-  }
+static int readBinaryMatrix(const char *filename, iReg *nr, iReg *nc, iExt *nt,
+                            iExt **iat, iReg **ja, rExt **coef) {
+    FILE *fid = std::fopen(filename, "rb");
+    if (!fid) return -1;
 
-  struct header hdr_var;
-  struct row row_var;
-
-  if (!fread(&hdr_var, sizeof(struct header), 1, fid)) {
-    fclose(fid);
-    ierr = -2;
-    return(ierr);
-  }
-
-  *nr = hdr_var.nr;
-  *nc = *nr;
-  *nt = hdr_var.nt;
-  printf("Matrix rows %d columns %d nterm %d\n",*nr,*nc,*nt);
-
-  *iat = (int*) malloc((*nr+1) * sizeof(int));
-  int *irow = (int*) malloc(*nt * sizeof(int));
-  *ja = (int*) malloc(*nt * sizeof(int));
-  *coef = (double*) malloc(*nt * sizeof(double));
-
-  if (irow==NULL) printf("ERROR malloc irow\n");
-  if (*iat==NULL) printf("ERROR malloc iat\n");
-  if (*ja==NULL) printf("ERROR malloc ja\n");
-  if (*coef==NULL) printf("ERROR malloc coef\n");
-
-  int i;
-  for (i=0;i<*nt;i++) {
-    if (!fread(&row_var, sizeof(struct row), 1, fid)) {
-      ierr = i+1;
-      return(ierr);
+    header hdr_var;
+    if (!std::fread(&hdr_var, sizeof(header), 1, fid)) {
+        std::fclose(fid);
+        return -2;
     }
-    irow[i] = row_var.ii;
-    (*ja)[i] = row_var.jj;
-    (*coef)[i] = row_var.aa;
-    (*ja)[i]--;
-  }
-  fclose(fid);
 
-  irow2iat(*nr,*nt,irow,*iat);
+    *nr = static_cast<iReg>(hdr_var.nr);
+    *nc = *nr;
+    *nt = static_cast<iExt>(hdr_var.nt);
+    std::printf("Matrix rows %" PRIiReg " columns %" PRIiReg " nterm %" PRIiExt "\n", *nr, *nc, *nt);
 
-  free(irow);
+    *iat  = static_cast<iExt*>(std::malloc((static_cast<std::size_t>(*nr) + 1) * sizeof(iExt)));
+    iReg *irow = static_cast<iReg*>(std::malloc(static_cast<std::size_t>(*nt) * sizeof(iReg)));
+    *ja   = static_cast<iReg*>(std::malloc(static_cast<std::size_t>(*nt) * sizeof(iReg)));
+    *coef = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(*nt) * sizeof(rExt)));
 
-  return(ierr);
+    if (!irow || !*iat || !*ja || !*coef) {
+        std::free(irow);
+        std::fclose(fid);
+        return -3;
+    }
+
+    row row_var;
+    for (iExt i = 0; i < *nt; ++i) {
+        if (!std::fread(&row_var, sizeof(row), 1, fid)) {
+            std::free(irow);
+            std::fclose(fid);
+            return static_cast<int>(i + 1);
+        }
+        irow[i] = static_cast<iReg>(row_var.ii);
+        (*ja)[i] = static_cast<iReg>(row_var.jj) - 1;
+        (*coef)[i] = row_var.aa;
+    }
+    std::fclose(fid);
+
+    irow2iat(*nr, *nt, irow, *iat);
+    std::free(irow);
+    return 0;
 }
 
-int readASCIIMatrix(const char *filename, int *nr, int *nc, int *nt,
-                    int **iat, int **ja, double **coef)
-{
-  int ierr = 0;
-  FILE *fid;
-  fid = fopen(filename,"r");
-  if (!fid) {
-    ierr = -1;
-    return(ierr);
-  }
-  if (!fscanf(fid, "%d %d", nr, nt)) {
-    fclose(fid);
-    ierr = -2;
-    return(ierr);
-  }
-  *nc = *nr;
-  printf("Matrix rows %d columns %d nterm %d\n",*nr,*nc,*nt);
+static int readASCIIMatrix(const char *filename, iReg *nr, iReg *nc, iExt *nt,
+                           iExt **iat, iReg **ja, rExt **coef) {
+    FILE *fid = std::fopen(filename, "r");
+    if (!fid) return -1;
 
-  *iat = (int*) malloc((*nr+1) * sizeof(int));
-  int *irow = (int*) malloc(*nt * sizeof(int));
-  *ja = (int*) malloc(*nt * sizeof(int));
-  *coef = (double*) malloc(*nt * sizeof(double));
-
-  if (irow==NULL) printf("ERROR malloc irow\n");
-  if (*iat==NULL) printf("ERROR malloc iat\n");
-  if (*ja==NULL) printf("ERROR malloc ja\n");
-  if (*coef==NULL) printf("ERROR malloc coef\n");
-
-  int i;
-  for (i=0;i<*nt;i++) {
-    if (fscanf(fid, "%d %d %lf", &irow[i], &(*ja)[i], &(*coef)[i]) != 3) {
-      fclose(fid);
-      ierr = i+1;
-      return(ierr);
+    long long nr_in = 0, nt_in = 0;
+    if (std::fscanf(fid, "%lld %lld", &nr_in, &nt_in) != 2) {
+        std::fclose(fid);
+        return -2;
     }
-    (*ja)[i]--;
-  }
-  fclose(fid);
 
-  irow2iat(*nr,*nt,irow,*iat);
+    *nr = static_cast<iReg>(nr_in);
+    *nc = *nr;
+    *nt = static_cast<iExt>(nt_in);
+    std::printf("Matrix rows %" PRIiReg " columns %" PRIiReg " nterm %" PRIiExt "\n", *nr, *nc, *nt);
 
-  free(irow);
+    *iat  = static_cast<iExt*>(std::malloc((static_cast<std::size_t>(*nr) + 1) * sizeof(iExt)));
+    iReg *irow = static_cast<iReg*>(std::malloc(static_cast<std::size_t>(*nt) * sizeof(iReg)));
+    *ja   = static_cast<iReg*>(std::malloc(static_cast<std::size_t>(*nt) * sizeof(iReg)));
+    *coef = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(*nt) * sizeof(rExt)));
 
-  return(ierr);
+    if (!irow || !*iat || !*ja || !*coef) {
+        std::free(irow);
+        std::fclose(fid);
+        return -3;
+    }
+
+    for (iExt i = 0; i < *nt; ++i) {
+        long long ii = 0, jj = 0;
+        double aa = 0.0;
+        if (std::fscanf(fid, "%lld %lld %lf", &ii, &jj, &aa) != 3) {
+            std::free(irow);
+            std::fclose(fid);
+            return static_cast<int>(i + 1);
+        }
+        irow[i] = static_cast<iReg>(ii);
+        (*ja)[i] = static_cast<iReg>(jj) - 1;
+        (*coef)[i] = aa;
+    }
+    std::fclose(fid);
+
+    irow2iat(*nr, *nt, irow, *iat);
+    std::free(irow);
+    return 0;
 }
 
-int readCSRmat(int *nrows, int *ncols, int *nterm, int **ia, int **ja, double **coef,
-               const char *fname, bool BINREAD) {
-
-   printf("Matrix file %s\n",fname);
-
-   int ierr;
-   if (BINREAD) {
-       ierr = readBinaryMatrix(fname,nrows,ncols,nterm,ia,ja,coef);
-       if (ierr != 0) return 1;
-   } else {
-       ierr = readASCIIMatrix(fname,nrows,ncols,nterm,ia,ja,coef);
-       if (ierr != 0) return 1;
-   }
-
-   return 0;
+int readCSRmat(iReg *nrows, iReg *ncols, iExt *nterm, iExt **ia, iReg **ja,
+               rExt **coef, const char *fname, bool BINREAD) {
+    std::printf("Matrix file %s\n", fname);
+    int ierr = BINREAD
+        ? readBinaryMatrix(fname, nrows, ncols, nterm, ia, ja, coef)
+        : readASCIIMatrix(fname, nrows, ncols, nterm, ia, ja, coef);
+    return (ierr != 0) ? 1 : 0;
 }

@@ -1,2 +1,6 @@
-double cpt_Trace_Acc(const int np, const int nn, const int *fcnode, const int *iat,
-                     const int *ja, const double *coef);
+#pragma once
+
+#include "precision.h"
+
+rExt cpt_Trace_Acc(const int np, const iReg nn, const iReg *fcnode, const iExt *iat,
+                   const iReg *ja, const rExt *coef);

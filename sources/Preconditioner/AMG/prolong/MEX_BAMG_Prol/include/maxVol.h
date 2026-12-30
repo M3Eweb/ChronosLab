@@ -22,7 +22,7 @@
 #include "mk_HouHolVec.h"
 #include "Apply_HouHol_Rot.h"
 #include "backsolve.h"
-#include "SWAP.h"
+#include "swap.h"
 #include "maxVol_inner.h"
 
 /**

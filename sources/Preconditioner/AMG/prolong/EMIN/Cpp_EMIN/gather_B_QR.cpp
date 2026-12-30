@@ -30,109 +30,87 @@
  * 4 ---> lapack error
  *
 *****************************************************************************************/
-int gather_B_QR(const int np, const double condmax, const int nn, const int nn_C,
-                const int ntv, const int *fcnode, const int *iat_patt, const int *ja_patt,
-                const double *const *TV, double *&mat_Q, double *coef_P0)
-{
-//@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-// g E tau POSSONO ESSERE DEI VETTORI LOCALI DI DIMENSIONE NTV CHE POI VENGONO CANCELLATI
-//@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-   //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-   //FILE *bbf = fopen("LOG_gather","w");
-   //FILE *of = fopen("P0_prima","w");
-   //for (int i = 0; i < iat_patt[nn]; i++) fprintf(of,"%20.11e\n",coef_P0[i]);
-   //fclose(of);
-   //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+#include "gather_B_QR.h"
 
-   // Init error code
+int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C,
+                const iReg ntv, const iReg *fcnode, const iExt *iat_patt, const iReg *ja_patt,
+                const rExt *const *TV, rExt *&mat_Q, rExt *coef_P0)
+{
    int ierr = 0;
 
-   // Allocate Q
-   int nrows_Q = iat_patt[nn];
-   int nterm_Q = ntv*nrows_Q;
-   mat_Q = (double*) malloc( nterm_Q*sizeof(double) );
+   iExt nrows_Q = iat_patt[nn];
+   std::size_t nterm_Q = static_cast<std::size_t>(ntv) * static_cast<std::size_t>(nrows_Q);
+   mat_Q = (rExt*) malloc(nterm_Q * sizeof(rExt));
    if (mat_Q == nullptr) return ierr = 3;
 
-   /* form of op(A) & op(B) to use in matrix vector multiplication */
    char const *chn = "N", *cht = "T";
-   /* scalar values to use in dgemv */
-   double const one = 1.0, mone = -1.0, zero = 0.0;
+   rExt const one = 1.0, mone = -1.0, zero = 0.0;
    lapack_int const oneint = 1;
 
-   // Allocate shared scratches
-   int *c2glo = (int*) malloc( nn_C*sizeof(int) );
-   if (c2glo == nullptr)  return ierr = 1;
+   iReg *c2glo = (iReg*) malloc(static_cast<std::size_t>(nn_C) * sizeof(iReg));
+   if (c2glo == nullptr) return ierr = 1;
 
    #pragma omp parallel num_threads(np)
    {
-      // Get thread ID and column partition
       int mythid = omp_get_thread_num();
-      int bsize = nn/np;
-      int resto = nn%np;
-      int firstcol, ncolth, lastcol;
+      iReg bsize = nn / np;
+      iReg resto = nn % np;
+      iReg firstcol, ncolth, lastcol;
       if (mythid <= resto) {
-         ncolth = bsize+1;
-         firstcol = mythid*ncolth;
+         ncolth = bsize + 1;
+         firstcol = mythid * ncolth;
          if (mythid == resto) ncolth--;
       } else {
          ncolth = bsize;
-         firstcol = mythid*bsize + resto;
+         firstcol = mythid * bsize + resto;
       }
       lastcol = firstcol + ncolth;
 
-      //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-      double *BB_blk;
-      double *QQ_blk;
-      double *v1;
-      double *v2;
-      double *v3;
-      FILE *log;
-      FILE *reslog;
+      rExt *BB_blk = nullptr;
+      rExt *QQ_blk = nullptr;
+      rExt *v1 = nullptr;
+      rExt *v2 = nullptr;
+      rExt *v3 = nullptr;
+      FILE *log = nullptr;
+      FILE *reslog = nullptr;
       if (DEBUG){
-         int NRMAX = 0;
-         for (int i = 0; i < nn; i++) NRMAX = std::max(NRMAX,iat_patt[i+1]-iat_patt[i]);
-         BB_blk = (double*) malloc(NRMAX*6*sizeof(double));
-         QQ_blk = (double*) malloc(NRMAX*6*sizeof(double));
-         v1 = (double*) malloc(NRMAX*sizeof(double));
-         v2 = (double*) malloc(NRMAX*sizeof(double));
-         v3 = (double*) malloc(NRMAX*sizeof(double));
+         iReg NRMAX = 0;
+         for (iReg i = 0; i < nn; i++) NRMAX = std::max(NRMAX, static_cast<iReg>(iat_patt[i+1]-iat_patt[i]));
+         BB_blk = (rExt*) malloc(static_cast<std::size_t>(NRMAX)*6*sizeof(rExt));
+         QQ_blk = (rExt*) malloc(static_cast<std::size_t>(NRMAX)*6*sizeof(rExt));
+         v1 = (rExt*) malloc(static_cast<std::size_t>(NRMAX)*sizeof(rExt));
+         v2 = (rExt*) malloc(static_cast<std::size_t>(NRMAX)*sizeof(rExt));
+         v3 = (rExt*) malloc(static_cast<std::size_t>(NRMAX)*sizeof(rExt));
          char filename[100];
          snprintf(filename, sizeof(filename), "LOGGO_%02d", mythid);
          log = fopen(filename,"w");
          snprintf(filename, sizeof(filename), "RANDRES_%02d", mythid);
          reslog = fopen(filename,"w");
       }
-      //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
 
-      // Estimate number of rows and first position for this chunk of columns
-      int pos_g = iat_patt[firstcol];
-      int pos_Q = pos_g*ntv;
+      iExt pos_g = iat_patt[firstcol];
+      std::size_t pos_Q = static_cast<std::size_t>(pos_g) * static_cast<std::size_t>(ntv);
 
-      // Set proper position in Q and g
-      //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
       if (DEBUG){
-         fprintf(DebEnv.t_logfile[mythid],"XX-->pos_g %d size nrows_Q %d true %d\n",pos_g,nrows_Q,nn*ntv);
+         fprintf(DebEnv.t_logfile[mythid],"XX-->pos_g %" PRIiExt " size nrows_Q %" PRIiExt " true %" PRIiExt "\n",
+                 pos_g, nrows_Q, static_cast<iExt>(nn)*static_cast<iExt>(ntv));
       }
-      //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-      double *g_scr = (double*) malloc( ntv*sizeof(double) );
-      double *BB_scr = &(mat_Q[pos_Q]);
+      rExt *g_scr = (rExt*) malloc(static_cast<std::size_t>(ntv)*sizeof(rExt));
+      rExt *BB_scr = &(mat_Q[pos_Q]);
 
-      // Find the largest number of rows in a block
-      int nrmax_blk = 0;
-      int istart, iend;
+      iReg nrmax_blk = 0;
+      iExt istart, iend;
       iend = iat_patt[firstcol];
-      for (int i = firstcol+1; i <= lastcol; i++){
+      for (iReg i = firstcol+1; i <= lastcol; i++){
          istart = iend;
          iend = iat_patt[i];
-         nrmax_blk = std::max(nrmax_blk,iend-istart);
+         nrmax_blk = std::max(nrmax_blk, static_cast<iReg>(iend-istart));
       }
-      //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
       if (DEBUG){
          fprintf(DebEnv.t_logfile[mythid],"NEL CALCOLO LWORK\n");
-         fprintf(DebEnv.t_logfile[mythid],"lnrmax_blk %d\n", nrmax_blk);
+         fprintf(DebEnv.t_logfile[mythid],"lnrmax_blk %" PRIiReg "\n", nrmax_blk);
          fflush(DebEnv.t_logfile[mythid]);
       }
-      //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
 
       // Query work space for DGEQRF and DORGQR
       lapack_int ierr_lapack;
@@ -170,34 +148,28 @@ int gather_B_QR(const int np, const double condmax, const int nn, const int nn_C
 
       // Create mapping from coarse node numbering to global (original) numbering
       #pragma omp for
-      for (int i = 0; i < nn; i++){
-         int k = fcnode[i];
+      for (iReg i = 0; i < nn; i++){
+         iReg k = fcnode[i];
          if (k >= 0) c2glo[k] = i;
       }
 
-      // Loop over the current chunk of columns
-      int ind_BB, ind_tau, nnz_BB;
-      ind_BB = 0;
-      ind_tau = 0;
-      int istart_patt, iend_patt;
-      for (int icol = firstcol; icol < lastcol; icol++){
-         // Check that this is a FINE node
+      std::size_t ind_BB = 0;
+      std::size_t ind_tau = 0;
+      std::size_t nnz_BB = 0;
+      iExt istart_patt, iend_patt;
+      for (iReg icol = firstcol; icol < lastcol; icol++){
          if (fcnode[icol] < 0){
-
             istart_patt = iat_patt[icol];
             iend_patt = iat_patt[icol+1];
-            int nr_BB_loc = iend_patt-istart_patt;
-
-            // Check that the row is not empty
+            iReg nr_BB_loc = static_cast<iReg>(iend_patt - istart_patt);
             if (nr_BB_loc > 0){
-               // Copy TV into BB_scr
-               int k = ind_BB;
-               for (int i = istart_patt; i < iend_patt; i++){
-                  int i_F = c2glo[ja_patt[i]];
-                  int kk = k;
-                  for (int j = 0; j < ntv; j++){
+               std::size_t k = ind_BB;
+               for (iExt i = istart_patt; i < iend_patt; i++){
+                  iReg i_F = c2glo[ja_patt[i]];
+                  std::size_t kk = k;
+                  for (iReg j = 0; j < ntv; j++){
                      BB_scr[kk] = TV[i_F][j];
-                     kk += nr_BB_loc;
+                     kk += static_cast<std::size_t>(nr_BB_loc);
                   }
                   k++;
                }
@@ -362,8 +334,9 @@ int gather_B_QR(const int np, const double condmax, const int nn, const int nn_C
                   //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
                   if (DEBUG){
                      fprintf(DebEnv.t_logfile[mythid],"PRIMA DI DGESVD\n");
-                     fprintf(DebEnv.t_logfile[mythid],"l_nn %ld l_mm %ld l_ll %ld lwork %ld\n",
-                             (long int) l_nn,(long int) l_mm,(long int) l_ll,(long int) lwork);
+                     fprintf(DebEnv.t_logfile[mythid],"l_nn %lld l_mm %lld l_ll %lld lwork %lld\n",
+                             static_cast<long long>(l_nn), static_cast<long long>(l_mm),
+                             static_cast<long long>(l_ll), static_cast<long long>(lwork));
                      fflush(DebEnv.t_logfile[mythid]);
                   }
                   //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@

@@ -1,3 +1,6 @@
+#pragma once
 
-void extract_diag(const int nrows, const int *const iat, const int *const ja,
-                  const double *const coef, double *&diag, const int num_threads);
+#include "precision.h"
+
+void extract_diag(const iReg nrows, const iExt *const iat, const iReg *const ja,
+                  const rExt *const coef, rExt *&diag, const int num_threads);

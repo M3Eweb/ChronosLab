@@ -1,5 +1,9 @@
-int gather_K(const int np, const int nn, const int nn_C,
-             const int *iat_A, const int *ja_A, const double *coef_A,
-             const int *iat_Pcol, const int *ja_Pcol, int &max_nrows_blk,
-             int &max_nterm_blk, int &nn_K, int *&iat_K, int *&ja_K,
-             double *&coef_K);
+#pragma once
+
+#include "precision.h"
+
+int gather_K(const int np, const iReg nn, const iReg nn_C,
+             const iExt *iat_A, const iReg *ja_A, const rExt *coef_A,
+             const iExt *iat_Pcol, const iReg *ja_Pcol, iReg &max_nrows_blk,
+             iExt &max_nterm_blk, iExt &nn_K, iExt *&iat_K, iReg *&ja_K,
+             rExt *&coef_K);

@@ -30,20 +30,21 @@ ja_A   = ja_A';
 coef_A = coef_A';
 
 % Switch from matlab type to c++ type
-iat_A     = int32(iat_A) - 1;
-ja_A      = int32(ja_A) - 1;
+p         = chronos_precision();
+iat_A     = cast(iat_A, p.iExt) - 1;
+ja_A      = cast(ja_A, p.iReg) - 1;
 
 % Compute NSY r-adaptive FSAI ------------------------------------------------------------
 [iat_FL,ja_FL,coef_FL,iat_FU,ja_FU,coef_FU] = ...
       NSY_rFSAI_compute(nstep,step_size,epsilon,nn_A,iat_A,ja_A,coef_A,nthreads);
 
 % Create a sparse matrices for FL
-irow_FL = repelem((1:nn_A)', diff(iat_FL));
+irow_FL = repelem((1:nn_A)', double(diff(iat_FL)));
 ja_FL = double(ja_FL);
 FL = sparse(irow_FL, ja_FL, coef_FL, nn_A, nn_A);
 
 % Create a sparse matrices for FU
-irow_FU = repelem((1:nn_A)', diff(iat_FU));
+irow_FU = repelem((1:nn_A)', double(diff(iat_FU)));
 ja_FU = double(ja_FU);
 FU = sparse(irow_FU, ja_FU, coef_FU, nn_A, nn_A);
 

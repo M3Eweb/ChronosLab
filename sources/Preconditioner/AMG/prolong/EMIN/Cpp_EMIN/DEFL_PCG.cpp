@@ -21,26 +21,28 @@
  * 1 ---> allocation error for global scratches
  *
 *****************************************************************************************/
-int DEFL_PCG(const int np, const int prec_type, const int nn, const int nn_C,
-             const int nn_K, const int ntv, const int *perm, const int *iperm,
-             const double Tr_A, const int *iat_K, const int *ja_K, const double *coef_K,
-             const double *D_inv, const int *iat_patt, const int *iat_Tpatt,
-             const double *mat_Q, const double *vec_P0, const double *vec_f,
-             const int itmax, int &iter, double &relres, double *vec_DP){
+#include "DEFL_PCG.h"
+
+int DEFL_PCG(const int np, const int prec_type, const iReg nn, const iReg nn_C,
+             const iExt nn_K, const iReg ntv, const iExt *perm, const iExt *iperm,
+             const rExt Tr_A, const iExt *iat_K, const iReg *ja_K, const rExt *coef_K,
+             const rExt *D_inv, const iExt *iat_patt, const iExt *iat_Tpatt,
+             const rExt *mat_Q, const rExt *vec_P0, const rExt *vec_f,
+             const int itmax, int &iter, rExt &relres, rExt *vec_DP){
 
    // Init error code
    int ierr = 0;
 
    // Allocate scratches
-   double *rhs = (double*) malloc( nn_K*sizeof(double) );
-   double *vscr = (double*) malloc( nn_K*sizeof(double) );
-   double *wscr = (double*) malloc( nn_K*sizeof(double) );
-   double *res = (double*) malloc( nn_K*sizeof(double) );
-   double *zvec = (double*) malloc( nn_K*sizeof(double) );
-   double *pvec = (double*) malloc( nn_K*sizeof(double) );
-   double *QKpvec = (double*) malloc( nn_K*sizeof(double) );
-   double *ridv = (double*) malloc( np*sizeof(double) );
-   double *v_ntv = (double*) malloc( (np*ntv)*sizeof(double) );
+   rExt *rhs = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *vscr = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *wscr = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *res = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *zvec = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *pvec = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *QKpvec = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *ridv = (rExt*) malloc(static_cast<std::size_t>(np) * sizeof(rExt));
+   rExt *v_ntv = (rExt*) malloc(static_cast<std::size_t>(np) * static_cast<std::size_t>(ntv) * sizeof(rExt));
    if (rhs == nullptr || vscr == nullptr || wscr == nullptr || res == nullptr ||
        zvec == nullptr || pvec == nullptr || QKpvec == nullptr ||
        ridv == nullptr || v_ntv == nullptr) return ierr = 1;

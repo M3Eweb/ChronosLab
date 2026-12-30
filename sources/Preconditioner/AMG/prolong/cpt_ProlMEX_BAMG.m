@@ -47,8 +47,8 @@ nn_S = size(mat_S,1);
 
 % Adjust numbering of COARSE nodes in fcnodes
 is_c = fcnodes > 0;
-fcnodes(is_c) = int32(0:sum(is_c)-1);
-fcnodes(~is_c) = int32(-1);
+fcnodes(is_c) = 0:sum(is_c)-1;
+fcnodes(~is_c) = -1;
 
 % Create some extra parameter
 nn_I = nn_S;
@@ -56,9 +56,10 @@ nc_I = nn_C;
 ntv = size(TV,2);
 
 % Convert reals into integers
-iat_S = int32(iat_S) - 1;
-ja_S = int32(ja_S) - 1;
-fcnodes = int32(fcnodes);
+p = chronos_precision();
+iat_S = cast(iat_S, p.iExt) - 1;
+ja_S = cast(ja_S, p.iReg) - 1;
+fcnodes = cast(fcnodes, p.iReg);
 verb = double(verb);
 
 [mat_I,c_mark] = cpt_Prolongation_BAMG(level,np,itmax_vol,dist_min,dist_max,...

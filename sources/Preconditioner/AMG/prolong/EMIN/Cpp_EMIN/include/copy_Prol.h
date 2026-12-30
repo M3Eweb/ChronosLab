@@ -1,3 +1,7 @@
-void copy_Prol(const int np, const int nn, const int *fcnode, const int *iat_in,
-               const int *ja_in, const double *coef_in, const int *iat_out,
-               const int *ja_out, double *coef_out);
+#pragma once
+
+#include "precision.h"
+
+void copy_Prol(const int np, const iReg nn, const iReg *fcnode, const iExt *iat_in,
+               const iReg *ja_in, const rExt *coef_in, const iExt *iat_out,
+               const iReg *ja_out, rExt *coef_out);

@@ -1,5 +1,16 @@
-mex -O -R2018a cpt_Prolongation_HybridClas.cpp HybridClas_prolongation.cpp ...
-       ProlStripe_HybridClas.cpp ir_heapsort.cpp ...
-       find_bad_FS.cpp find_dist2CC.cpp ...
-       CFLAGS="-I./include/ -std=c++14 -O2 -fopenmp -fPIC" ... 
-       LDFLAGS="-std=c++14 -fopenmp -O2 -z noexecstack"
+function compile(opts)
+    thisDir = fileparts(mfilename('fullpath'));
+    root = thisDir;
+    while ~isempty(root) && ~isfile(fullfile(root, 'compileAll.m'))
+        parent = fileparts(root);
+        if strcmp(parent, root)
+            error('Could not locate ChronosLab root (compileAll.m not found).');
+        end
+        root = parent;
+    end
+    addpath(fullfile(root, 'sources', 'utils'));
+    if nargin < 1
+        opts = struct();
+    end
+    compileMexModule(thisDir, opts);
+end

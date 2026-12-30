@@ -1,6 +1,16 @@
-mex -O -R2018a cpt_Prolongation_BAMG.cpp BAMG.cpp ProlStripe_BAMG.cpp Reduce_IntSet.cpp...
-       linsol_error.cpp Apply_HouHol_Rot.cpp maxVol.cpp add_new_neighs.cpp...
-       get_cond.cpp maxVol_inner.cpp DebEnv.cpp backsolve.cpp heapsort.cpp...
-       mk_HouHolVec.cpp check_neigh_cond.cpp move_row_front.cpp...
-       CXXFLAGS="-I./include/ -std=c++14 -O2 -fopenmp -fPIC" LDFLAGS="-std=c++14...
-       -fopenmp -O2 -z noexecstack" -lmwblas -lmwlapack
+function compile(opts)
+    thisDir = fileparts(mfilename('fullpath'));
+    root = thisDir;
+    while ~isempty(root) && ~isfile(fullfile(root, 'compileAll.m'))
+        parent = fileparts(root);
+        if strcmp(parent, root)
+            error('Could not locate ChronosLab root (compileAll.m not found).');
+        end
+        root = parent;
+    end
+    addpath(fullfile(root, 'sources', 'utils'));
+    if nargin < 1
+        opts = struct();
+    end
+    compileMexModule(thisDir, opts);
+end

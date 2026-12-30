@@ -55,12 +55,13 @@ nn_I = nn_S;
 nc_I = nn_C;
 
 % Convert reals into integers
+p = chronos_precision();
 level = 0;
-vecstart = int32(vecstart);
-iat_A = int32(iat_A) - 1;
-ja_A = int32(ja_A) - 1;
-fcnodes = int32(fcnodes);
-coef_S = int32(coef_S);
+vecstart = cast(vecstart, p.iReg);
+iat_A = cast(iat_A, p.iExt) - 1;
+ja_A = cast(ja_A, p.iReg) - 1;
+fcnodes = cast(fcnodes, p.iReg);
+coef_S = cast(coef_S, p.iReg);
 
 [nt_I,iat_I,ja_I,coef_I] = cpt_Prolongation_HybridClas(level,np,...
                            vecstart,nn_A,nt_A,iat_A,ja_A,coef_A,coef_S,...

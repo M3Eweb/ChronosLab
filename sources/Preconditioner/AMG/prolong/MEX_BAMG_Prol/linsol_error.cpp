@@ -31,7 +31,7 @@ linsol_error::linsol_error(const std::string & function_name,
    {
 
       // Retrieve thread id
-      type_OMP_iReg mythid = omp_get_thread_num();
+      int mythid = omp_get_thread_num();
 
       // Dump error
       std::cout << "THREAD ID: " << mythid << std::endl;

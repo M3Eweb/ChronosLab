@@ -1,3 +1,7 @@
-void load_Jacobi(const int np, const int nn, const int *iat_patt,
-                 const int *iat, const int *ja, const double *coef, double *scr,
-                 double *D_inv);
+#pragma once
+
+#include "precision.h"
+
+void load_Jacobi(const int np, const iReg nn, const iExt *iat_patt,
+                 const iExt *iat, const iReg *ja, const rExt *coef, rExt *scr,
+                 rExt *D_inv);

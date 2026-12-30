@@ -19,10 +19,11 @@ nt_patt = nnz(pattern_min);
 ntv = size(TV,2);
 
 % Convert reals into integers
-iat_A = int32(iat_A) - 1;
-ja_A = int32(ja_A) - 1;
-iat_patt = int32(iat_patt) - 1;
-ja_patt = int32(ja_patt) - 1;
+p = chronos_precision();
+iat_A = cast(iat_A, p.iExt) - 1;
+ja_A = cast(ja_A, p.iReg) - 1;
+iat_patt = cast(iat_patt, p.iExt) - 1;
+ja_patt = cast(ja_patt, p.iReg) - 1;
 
 % Convert TV in proper 1-D array
 TV = TV';

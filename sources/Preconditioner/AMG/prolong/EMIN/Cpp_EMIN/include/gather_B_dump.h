@@ -1,3 +1,7 @@
-int gather_B_dump(const int np, const int nn, const int nn_C, const int ntv,
-                  const int *fcnode, const int *iat_patt, const int *ja_patt,
-                  const double *const *TV, double *&mat_B);
+#pragma once
+
+#include "precision.h"
+
+int gather_B_dump(const int np, const iReg nn, const iReg nn_C, const iReg ntv,
+                  const iReg *fcnode, const iExt *iat_patt, const iReg *ja_patt,
+                  const rExt *const *TV, rExt *&mat_B);

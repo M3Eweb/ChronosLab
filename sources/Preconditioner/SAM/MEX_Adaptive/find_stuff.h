@@ -6,13 +6,7 @@
 
 #include "precision.h"
 
-#if defined(_MSC_VER)
-    #define RESTRICT __restrict
-#elif defined(__GNUC__) || defined(__clang__)
-    #define RESTRICT __restrict__
-#else
-    #define RESTRICT
-#endif
+#include "precision.h"
 
 double fullA0k(const std::size_t * RESTRICT iat0,
                const std::size_t * RESTRICT ja0, const double * RESTRICT coef0,

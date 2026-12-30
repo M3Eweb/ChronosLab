@@ -1,9 +1,11 @@
 #pragma once
 
+#include "precision.h"
+
 int EXTI_prolongation(const int level, const int nthreads,
-                      const int nn_A, const int nt_A,
-                      const int *const iat_A, const int *const ja_A,
-                      const double *const coef_A, const int *const coef_S,
-                      const int *const fcnodes,
-                      const int nr_I, const int nc_I, int &nt_I, int *&iat_I,
-                      int *&ja_I, double *&coef_I);
+                      const iReg nn_A, const iExt nt_A,
+                      const iExt *const iat_A, const iReg *const ja_A,
+                      const rExt *const coef_A, const iReg *const coef_S,
+                      const iReg *const fcnodes,
+                      const iReg nr_I, const iReg nc_I,
+                      iExt &nt_I, iExt *&iat_I, iReg *&ja_I, rExt *&coef_I);

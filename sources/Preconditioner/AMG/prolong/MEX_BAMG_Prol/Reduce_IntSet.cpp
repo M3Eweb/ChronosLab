@@ -3,7 +3,7 @@
 #include "precision.h"
 #include "DebEnv.h"
 #include "maxVol.h"
-#include "heapsort.h"
+#include "heapsort.hpp"
 
 //----------------------------------------------------------------------------------------
 
@@ -64,7 +64,7 @@ void Reduce_IntSet(const rExt maxrownrm, const iReg itmax_vol, const rExt tol_vo
       //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
       /*
       if (DEBUG && BAMG_DEBUG){
-         type_OMP_iReg myid = omp_get_thread_num();
+         int myid = omp_get_thread_num();
          res_row = inl_dnrm2(ntvecs-row_rank,&(coef_P[row_rank]),1);
          fprintf(DebEnv.t_logfile[myid],"REDUCING NORM: ");
          fprintf(DebEnv.t_logfile[myid],"nn %5d row_nrm %15.6e  resid %15.6e\n",cmax,

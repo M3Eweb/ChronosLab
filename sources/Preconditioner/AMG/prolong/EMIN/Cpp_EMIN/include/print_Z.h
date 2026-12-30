@@ -1,2 +1,7 @@
-void print_Z(FILE *ofile, const int nblk, const int ntv, const int *pt_blk,
-             const double *mat_Z);
+#pragma once
+
+#include <cstdio>
+#include "precision.h"
+
+void print_Z(FILE *ofile, const iReg nblk, const iReg ntv,
+             const iExt *pt_blk, const rExt *mat_Z);

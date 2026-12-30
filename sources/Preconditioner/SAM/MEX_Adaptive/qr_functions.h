@@ -4,14 +4,6 @@
 #include "precision.h"
 #include <cstddef>
 
-#if defined(_MSC_VER)
-    #define RESTRICT __restrict
-#elif defined(__GNUC__) || defined(__clang__)
-    #define RESTRICT __restrict__
-#else
-    #define RESTRICT
-#endif
-
 void computeFirstQR(double *Ahat, lapack_int sizeI, lapack_int sizeJ, double *R,
                     lapack_int ldR, double *tau, double *work, lapack_int lwork,
                     lapack_int &info);

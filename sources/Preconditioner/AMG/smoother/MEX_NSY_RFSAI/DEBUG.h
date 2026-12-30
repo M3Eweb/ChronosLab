@@ -1,7 +1,10 @@
+#pragma once
+
 #include <cstdio>
 
-//#define DEBUG true
+#ifndef DEBUG
 #define DEBUG false
+#endif
 
 extern FILE *dbfile;
 void Open_DebugLog();

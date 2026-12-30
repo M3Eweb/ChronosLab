@@ -34,6 +34,7 @@ fcnodes(c_mask) = (0:sum(c_mask)-1)';
 nn_Fc = sum(fcnodes == -1);
 nn_I = nn_C + nn_Fc;
 
-mat_I = cpt_Prolongation_EXTI(0,np,nn_A,nt_A,int32(iat_A)-1,int32(ja_A)-1,...
-                              coef_A,int32(coef_S),int32(fcnodes),nn_I,nn_C);
+p = chronos_precision();
+mat_I = cpt_Prolongation_EXTI(0,np,nn_A,nt_A,cast(iat_A,p.iExt)-1,cast(ja_A,p.iReg)-1,...
+                              coef_A,cast(coef_S,p.iReg),cast(fcnodes,p.iReg),nn_I,nn_C);
 end

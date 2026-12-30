@@ -17,7 +17,7 @@
 #include "precision.h"    // to use: iReg, rExt
 #include "linsol_error.h" // to throw errors
 
-#include "SWAP.h"        // to swap two integers
+#include "swap.h"        // to swap two integers
 
 /**
  * @brief Inner function of maxVol, list(n+r) list of best columns whose first r are the best.

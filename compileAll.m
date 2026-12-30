@@ -1,58 +1,57 @@
-function compileAll()
+function compileAll(varargin)
+% COMPILEALL Compiles all ChronosLab MEX modules for the host platform.
+%
+%   compileAll()
+%   compileAll('iReg', 64, 'iExt', 64)
+%   compileAll('iReg', 32, 'iExt', 64, 'iGlo', 64, 'silent', false)
 
-clc;
-close all;
+    p = inputParser();
+    addParameter(p, 'iReg', []);
+    addParameter(p, 'iExt', []);
+    addParameter(p, 'iGlo', []);
+    addParameter(p, 'defines', {});
+    addParameter(p, 'silent', true);
+    parse(p, varargin{:});
 
-list = { ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'smoother', 'MEX_SYM_AFSAI'), ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'smoother', 'MEX_NSY_RFSAI'), ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'prolong', 'MEX_HYBC_prol'), ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'prolong', 'MEX_CLAS_prol'), ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'prolong', 'MEX_BAMG_Prol'), ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'prolong', 'MEX_EXTI_Prol'), ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'prolong', 'EMIN', 'MEX_EMIN'), ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'filter', 'MEX_CLev_Filter'), ...
-    fullfile('sources', 'Preconditioner', 'SAM', 'MEX_Adaptive'), ...
-    fullfile('sources', 'Preconditioner', 'AMG', 'filter', 'MEX_Prol_Filter') ...
-};
+    opts = struct( ...
+        'iRegBits', p.Results.iReg, ...
+        'iExtBits', p.Results.iExt, ...
+        'iGloBits', p.Results.iGlo, ...
+        'defines', {p.Results.defines}, ...
+        'silent', p.Results.silent, ...
+        'arch', computer('arch'));
 
-home_dir = pwd;
-[~, base_folder] = fileparts(home_dir);
+    root = fileparts(mfilename('fullpath'));
+    addpath(fullfile(root, 'sources', 'utils'));
+    addpath(fullfile(root, 'sources', 'common', 'mex'));
 
-% Ensures MATLAB returns to home_dir even on error or Ctrl+C
-cleanUpObj = onCleanup(@() cd(home_dir)); 
-
-sys_arch = computer('arch');
-
-if strcmp(sys_arch, 'maca64')
-    addpath(fullfile(home_dir, 'sources', 'utils'));
-    [omp_inc, omp_lib] = findOpenMPMacOs();
-elseif strcmp(sys_arch, 'win64')
-    addpath(fullfile(home_dir, 'sources', 'utils'));
-    win_cfg = findCompilerWindows();
-end
-
-for idx = 1:length(list)
-    folder = fullfile(home_dir, list{idx});
-    display_folder = fullfile(base_folder, list{idx});
-    fprintf('Compiling MEX files in %s\n', display_folder);
-    
-    cd(folder);
-    
-    switch sys_arch
-        case 'win64'
-            compileWin(win_cfg);
+    switch opts.arch
         case 'maca64'
-            compileMac(omp_inc, omp_lib);
+            [opts.omp_inc, opts.omp_lib] = findOpenMPMacOs();
+            [status, ver_str] = system('sw_vers -productVersion');
+            if status == 0
+                opts.mac_ver = strtrim(ver_str);
+            else
+                opts.mac_ver = '15.0';
+            end
+        case 'win64'
+            opts.win_cfg = findCompilerWindows();
         case 'glnxa64'
-            compile;
+            % Uses MATLAB's default GCC/Clang toolchain with OpenMP
         otherwise
-            error('Architecture [%s] is unsupported. Allowed: win64, maca64, glnxa64.', sys_arch);
+            error('Architecture [%s] is unsupported. Allowed: win64, maca64, glnxa64.', opts.arch);
     end
-end
 
-cd(home_dir)
+    targets = chronosMexTargets();
+    [~, baseFolder] = fileparts(root);
 
-fprintf('\nAll MEX files compiled successfully.\n');
+    for idx = 1:numel(targets)
+        fprintf('Compiling MEX files in %s\n', fullfile(baseFolder, targets(idx).dir));
+        compileMexModule(targets(idx), opts);
+    end
 
+    clear chronos_precision;
+    prec = chronos_precision();
+    fprintf('\nAll MEX files compiled successfully (iReg=%s, iExt=%s, iGlo=%s).\n', ...
+        prec.iReg, prec.iExt, prec.iGlo);
 end

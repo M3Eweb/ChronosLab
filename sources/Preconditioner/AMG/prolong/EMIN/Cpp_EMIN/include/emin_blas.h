@@ -1,12 +1,11 @@
-#ifndef EMIN_BLAS
-#define EMIN_BLAS
+#pragma once
+
+#include "precision.h"
 
 #ifdef MATLAB_MEX_FILE
 #include <mex.h>
 #include <blas.h>
 #include <lapack.h>
-// To be consistent with Matlab's blas/lapack
-using lapack_int = ptrdiff_t;
 #else // MATLAB_MEX_FILE
 
 #include <cblas.h>
@@ -53,4 +52,3 @@ inline void dtrtrs(const char *uplo, const char *trans, const char *diag,
 }
 
 #endif // MATLAB_MEX_FILE
-#endif // EMIN_BLAS

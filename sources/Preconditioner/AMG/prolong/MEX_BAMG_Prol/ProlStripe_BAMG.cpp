@@ -12,7 +12,7 @@
 #include "add_new_neighs.h"
 #include "inl_blas1.h"
 #include "maxVol.h"
-#include "heapsort.h"
+#include "heapsort.hpp"
 #include "Reduce_IntSet.h"
 
 //----------------------------------------------------------------------------------------
@@ -112,7 +112,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
 
    //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
    if (DEBUG && BAMG_DEBUG){
-      type_OMP_iReg myid = omp_get_thread_num();
+      int myid = omp_get_thread_num();
       fprintf(DebEnv.t_logfile[myid],"---------------- BEGIN OF PROLONGATION -----------------\n");
       fprintf(DebEnv.t_logfile[myid],"OFFSET of current partition: %d\n",firstrow_0);
       fprintf(DebEnv.t_logfile[myid]," %9s %6s %6s %6s %6s %9s %9s\n","INOD","C/F",
@@ -137,7 +137,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
 
          //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
          if (DEBUG && BAMG_DEBUG){
-            type_OMP_iReg myid = omp_get_thread_num();
+            int myid = omp_get_thread_num();
             fprintf(DebEnv.t_logfile[myid]," %9d COARSE %6s %6s %6s %9s %9s %8s\n",
                     inod-firstrow_0,"0","0","0","0","0","-");
             fflush(DebEnv.t_logfile[myid]);
@@ -185,7 +185,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
 
             //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
             if (DEBUG && BAMG_DEBUG){
-               type_OMP_iReg myid = omp_get_thread_num();
+               int myid = omp_get_thread_num();
                fprintf(DebEnv.t_logfile[myid]," %9d   FINE",inod-firstrow_0);
                fflush(DebEnv.t_logfile[myid]);
             }
@@ -246,7 +246,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
 
             //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
             if (DEBUG && BAMG_DEBUG){
-               type_OMP_iReg myid = omp_get_thread_num();
+               int myid = omp_get_thread_num();
                if (n_int > 0){
                   fprintf(DebEnv.t_logfile[myid]," %6d %6d %6d %9.2e %9.2e",distance,n_int,
                           row_rank,row_nrm,res_row/bnorm);
@@ -282,7 +282,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
                UPD_WEIGHTS = false;
                //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
                if (DEBUG && BAMG_DEBUG){
-                  type_OMP_iReg myid = omp_get_thread_num();
+                  int myid = omp_get_thread_num();
                   fprintf(DebEnv.t_logfile[myid]," %10s\n","OK");
                   fflush(DebEnv.t_logfile[myid]);
                }
@@ -310,7 +310,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
                         c_mark[inod] = 1;
                         //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
                         if (DEBUG && BAMG_DEBUG){
-                           type_OMP_iReg myid = omp_get_thread_num();
+                           int myid = omp_get_thread_num();
                            fprintf(DebEnv.t_logfile[myid]," %10s\n","NO NEIGH");
                            fflush(DebEnv.t_logfile[myid]);
                         }
@@ -352,7 +352,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
                   } else {
                      //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
                      if (DEBUG && BAMG_DEBUG){
-                        type_OMP_iReg myid = omp_get_thread_num();
+                        int myid = omp_get_thread_num();
                         fprintf(DebEnv.t_logfile[myid]," %10s\n","   CYCLE");
                         fflush(DebEnv.t_logfile[myid]);
                      }
@@ -385,7 +385,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
                   if (DEBUG && BAMG_DEBUG){
                      iReg inod0 = inod-firstrow_0;
                      if (inod0 == 6){
-                        type_OMP_iReg myid = omp_get_thread_num();
+                        int myid = omp_get_thread_num();
                         rExt res_row = (row_rank == 0) ? bnorm : inl_dnrm2(ntvecs-row_rank,&(coef_P[ind_P+row_rank]),1);
                         fprintf(DebEnv.t_logfile[myid],"\nres_row %e row_nrm %e row_rank %d\n",
                                 res_row,row_nrm,row_rank);
@@ -395,7 +395,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
 
                   //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
                   if (DEBUG && BAMG_DEBUG){
-                     type_OMP_iReg myid = omp_get_thread_num();
+                     int myid = omp_get_thread_num();
                      if (res_row > res_ass){
                         fprintf(DebEnv.t_logfile[myid]," %10s\n","REDUC. SET");
                         fprintf(DebEnv.t_logfile[myid]," %9d   FINE",inod-firstrow_0);
@@ -464,7 +464,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
 
    //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
    if (DEBUG && BAMG_DEBUG){
-      type_OMP_iReg myid = omp_get_thread_num();
+      int myid = omp_get_thread_num();
       fprintf(DebEnv.t_logfile[myid],"---------------- END OF PROLONGATION -------------------\n");
       fflush(DebEnv.t_logfile[myid]);
    }

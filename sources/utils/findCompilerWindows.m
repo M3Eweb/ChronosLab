@@ -50,7 +50,7 @@ function win_cfg = findCompilerWindows(silent)
         % are resolved from the static archives rather than dynamic DLLs.
         omp_cflags = '-fopenmp';
         omp_lflags = '-static-libgcc -static-libstdc++';
-        cxx14_flags = '-std=c++14 -include stdint.h';
+        cxx14_flags = '-std=c++14';
         extra_libs = {'LINKLIBS=$LINKLIBS -Wl,-Bstatic -lstdc++ -lgomp -lpthread -Wl,-Bdynamic'};
 
         % MinGW requires the explicit path to libmwblas and libmwlapack libraries

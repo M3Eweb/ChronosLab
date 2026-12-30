@@ -1,93 +1,73 @@
-
 #include "KapGrad_NSY.h"
 
-//----------------------------------------------------------------------------------------
+void KapGrad_NSY(const int istep, const iReg irow, iReg &mrow, const iReg jendbloc,
+                 const iReg lfil, const iExt *RESTRICT iat, const iReg *RESTRICT ja,
+                 const rExt *RESTRICT coef, const rExt *RESTRICT coef_T,
+                 const rExt *RESTRICT sol_L, const rExt *RESTRICT sol_U,
+                 iReg *RESTRICT IWN, iReg *RESTRICT JWN,
+                 rExt *RESTRICT WR_L, rExt *RESTRICT WR_U) {
+    iReg ind_WR = 0;
 
-// Compute the gradient of the Kaporin Number
-void KapGrad_NSY(const int istep, const int irow, int& mrow, const int jendbloc,
-                 const int lfil, const int* RESTRICT iat, const int* RESTRICT ja,
-                 const double* RESTRICT coef, const double* RESTRICT coef_T,
-                 const double* RESTRICT sol_L, const double* RESTRICT sol_U,
-                 int* RESTRICT IWN, int* RESTRICT JWN,
-                 double* RESTRICT WR_L, double* RESTRICT WR_U){
-
-int ind_WR = 0;
-
-// Get the degree zero entries (A pattern)
-int jjcol;
-int jend = iat[irow+1];
-for (int j = iat[irow]; j < jend; j++){
-   jjcol = ja[j];
-   if (jjcol >= jendbloc) break;
-   // If JWN is positive add this entry to the tentative pattern
-   if (JWN[jjcol] >= 0) {
-      ind_WR ++;
-      JWN[jjcol] = ind_WR;
-      IWN[mrow+ind_WR-1] = jjcol;
-      WR_L[ind_WR-1] = coef[j];
-      WR_U[ind_WR-1] = coef_T[j];
-   }
-}
-
-// Get the higher degree entries
-for (int i = 0; i < mrow; i ++){
-   int iirow = IWN[i];
-   for (int j = iat[iirow]; j < iat[iirow+1]; j ++){
-      jjcol = ja[j];
-      if (jjcol < jendbloc){
-         int ind = JWN[jjcol];
-         if (ind == 0){
-            // New fill-in entry
-            ind_WR++;
+    iExt jend = iat[irow + 1];
+    for (iExt j = iat[irow]; j < jend; ++j) {
+        iReg jjcol = ja[j];
+        if (jjcol >= jendbloc) break;
+        if (JWN[jjcol] >= 0) {
+            ++ind_WR;
             JWN[jjcol] = ind_WR;
-            IWN[mrow+ind_WR-1] = ja[j];
-            WR_L[ind_WR-1] = sol_L[i]*coef[j];
-            WR_U[ind_WR-1] = sol_U[i]*coef_T[j];
-	 }else if (ind > 0){
-            // Already found fill-in entry
-            WR_L[ind-1] += sol_L[i]*coef[j];
-            WR_U[ind-1] += sol_U[i]*coef_T[j];
-         }
-      }
-   }
-}
+            IWN[mrow + ind_WR - 1] = jjcol;
+            WR_L[ind_WR - 1] = coef[j];
+            WR_U[ind_WR - 1] = coef_T[j];
+        }
+    }
 
-// Merge gradients
-for (int i = 0; i < ind_WR; i ++){
-   WR_L[i] = fabs(WR_L[i]) + fabs(WR_U[i]);
-}
+    for (iReg i = 0; i < mrow; ++i) {
+        iReg iirow = IWN[i];
+        for (iExt j = iat[iirow]; j < iat[iirow + 1]; ++j) {
+            iReg jjcol = ja[j];
+            if (jjcol < jendbloc) {
+                iReg ind = JWN[jjcol];
+                if (ind == 0) {
+                    ++ind_WR;
+                    JWN[jjcol] = ind_WR;
+                    IWN[mrow + ind_WR - 1] = jjcol;
+                    WR_L[ind_WR - 1] = sol_L[i] * coef[j];
+                    WR_U[ind_WR - 1] = sol_U[i] * coef_T[j];
+                } else if (ind > 0) {
+                    WR_L[ind - 1] += sol_L[i] * coef[j];
+                    WR_U[ind - 1] += sol_U[i] * coef_T[j];
+                }
+            }
+        }
+    }
 
-////////////////////////////////////////////////
-if (DEBUG){
-   fprintf(dbfile,"IWN: ");
-   for (int i = 0; i < ind_WR; i ++){
-      fprintf(dbfile," %6d",IWN[mrow+i]);
-   }
-   fprintf(dbfile,"\n");
-   fprintf(dbfile,"GRAD: ");
-   for (int i = 0; i < ind_WR; i ++){
-      fprintf(dbfile," %15.6e",0.5*WR_L[i]);
-   }
-   fprintf(dbfile,"\n");
-}
-////////////////////////////////////////////////
+    for (iReg i = 0; i < ind_WR; ++i) {
+        WR_L[i] = std::fabs(WR_L[i]) + std::fabs(WR_U[i]);
+    }
 
-// Keep only the largest lfil entries
-int ncut = std::min(lfil,ind_WR);
-ri_sortsplit_nsy(ind_WR,ncut,WR_L,&IWN[mrow]);
+    if (DEBUG) {
+        std::fprintf(dbfile, "IWN: ");
+        for (iReg i = 0; i < ind_WR; ++i) {
+            std::fprintf(dbfile, " %6" PRIiReg, IWN[mrow + i]);
+        }
+        std::fprintf(dbfile, "\n");
+        std::fprintf(dbfile, "GRAD: ");
+        for (iReg i = 0; i < ind_WR; ++i) {
+            std::fprintf(dbfile, " %15.6e", 0.5 * WR_L[i]);
+        }
+        std::fprintf(dbfile, "\n");
+    }
 
-// Mark retained JWN with a -1
-for (int i = mrow; i < mrow+ncut; i ++){
-   JWN[IWN[i]] = -istep;
-}
+    iReg ncut = std::min(lfil, ind_WR);
+    ri_sortsplit_nsy(ind_WR, ncut, WR_L, &IWN[mrow]);
 
-// Reset the other non-zero indicators
-for (int i = mrow+ncut; i < mrow+ind_WR; i ++){
-   JWN[IWN[i]] = 0;
-}
+    for (iReg i = mrow; i < mrow + ncut; ++i) {
+        JWN[IWN[i]] = -istep;
+    }
+    for (iReg i = mrow + ncut; i < mrow + ind_WR; ++i) {
+        JWN[IWN[i]] = 0;
+    }
 
-// Update IWN dimension and sort it
-mrow += ncut;
-heapsort(IWN,mrow);
-
+    mrow += ncut;
+    heapsort(IWN, mrow);
 }

@@ -1,102 +1,67 @@
-#include <stdlib.h>
+#include <cstdlib>
 #include <omp.h>
-#include <limits>
+#include "gather_B_dump.h"
 
-#include "DebEnv.h"
-#include "parm_EMIN.h"
+int gather_B_dump(const int np, const iReg nn, const iReg nn_C, const iReg ntv,
+                  const iReg *fcnode, const iExt *iat_patt, const iReg *ja_patt,
+                  const rExt *const *TV, rExt *&mat_B) {
+    iExt nrows_B = iat_patt[nn];
+    std::size_t nterm_B = static_cast<std::size_t>(ntv) * static_cast<std::size_t>(nrows_B);
+    mat_B = static_cast<rExt*>(std::malloc(nterm_B * sizeof(rExt)));
+    if (!mat_B) return 3;
 
-int gather_B_dump(const int np, const int nn, const int nn_C, const int ntv,
-                  const int *fcnode, const int *iat_patt, const int *ja_patt,
-                  const double *const *TV, double *&mat_B){
+    iReg *c2glo = static_cast<iReg*>(std::malloc(static_cast<std::size_t>(nn_C) * sizeof(iReg)));
+    if (!c2glo) return 1;
 
-   // Init error code
-   int ierr = 0;
+    #pragma omp parallel num_threads(np)
+    {
+        int mythid = omp_get_thread_num();
+        iReg bsize = nn / np;
+        iReg resto = nn % np;
+        iReg firstcol, ncolth;
+        if (mythid <= resto) {
+            ncolth = bsize + 1;
+            firstcol = mythid * ncolth;
+            if (mythid == resto) ncolth--;
+        } else {
+            ncolth = bsize;
+            firstcol = mythid * bsize + resto;
+        }
+        iReg lastcol = firstcol + ncolth;
 
-   // Allocate B
-   int nrows_B = iat_patt[nn];
-   int nterm_B = ntv*nrows_B;
-   mat_B = (double*) malloc( nterm_B*sizeof(double) );
-   if (mat_B == nullptr) return ierr = 3;
+        std::size_t pos_B = static_cast<std::size_t>(iat_patt[firstcol]) * static_cast<std::size_t>(ntv);
+        rExt *BB_scr = &(mat_B[pos_B]);
 
-   // Allocate shared scratches
-   int *c2glo = (int*) malloc( nn_C*sizeof(int) );
-   if (c2glo == nullptr)  return ierr = 1;
+        #pragma omp for
+        for (iReg i = 0; i < nn; ++i) {
+            iReg k = fcnode[i];
+            if (k >= 0) c2glo[k] = i;
+        }
 
-   #pragma omp parallel num_threads(np)
-   {
-      // Get thread ID and column partition
-      int mythid = omp_get_thread_num();
-      int bsize = nn/np;
-      int resto = nn%np;
-      int firstcol, ncolth, lastcol;
-      if (mythid <= resto) {
-         ncolth = bsize+1;
-         firstcol = mythid*ncolth;
-         if (mythid == resto) ncolth--;
-      } else {
-         ncolth = bsize;
-         firstcol = mythid*bsize + resto;
-      }
-      lastcol = firstcol + ncolth;
-
-      // Estimate number of rows and first position for this chunk of columns
-      int pos_g = iat_patt[firstcol];
-      int pos_B = pos_g*ntv;
-
-      // Set proper position in B
-      double *BB_scr = &(mat_B[pos_B]);
-
-      // Create mapping from coarse node numbering to global (original) numbering
-      #pragma omp for
-      for (int i = 0; i < nn; i++){
-         int k = fcnode[i];
-         if (k >= 0) c2glo[k] = i;
-      }
-
-      // Loop over the current chunk of columns
-      int ind_BB, nnz_BB;
-      ind_BB = 0;
-      int istart_patt, iend_patt;
-      iend_patt = iat_patt[firstcol];
-      for (int icol = firstcol; icol < lastcol; icol++){
-         // Check that this is a FINE node
-         if (fcnode[icol] < 0){
-
-            istart_patt = iend_patt;
-            iend_patt = iat_patt[icol+1];
-            int nr_BB_loc = iend_patt-istart_patt;
-
-            // Check that the row is not empty
-            if (nr_BB_loc > 0){
-               // Copy TV into BB_scr
-               int k = ind_BB;
-               for (int i = istart_patt; i < iend_patt; i++){
-                  int i_F = c2glo[ja_patt[i]];
-                  int kk = k;
-                  for (int j = 0; j < ntv; j++){
-                     BB_scr[kk] = TV[i_F][j];
-                     kk += nr_BB_loc;
-                  }
-                  k++;
-               }
-
-               // Compute the number of entries of Q
-               nnz_BB = nr_BB_loc*ntv;
-
-               // Update pointers in BB, g and tau
-               ind_BB += nnz_BB;
-
+        std::size_t ind_BB = 0;
+        iExt iend_patt = iat_patt[firstcol];
+        for (iReg icol = firstcol; icol < lastcol; ++icol) {
+            if (fcnode[icol] < 0) {
+                iExt istart_patt = iend_patt;
+                iend_patt = iat_patt[icol + 1];
+                iReg nr_BB_loc = static_cast<iReg>(iend_patt - istart_patt);
+                if (nr_BB_loc > 0) {
+                    std::size_t k = ind_BB;
+                    for (iExt i = istart_patt; i < iend_patt; ++i) {
+                        iReg i_F = c2glo[ja_patt[i]];
+                        std::size_t kk = k;
+                        for (iReg j = 0; j < ntv; ++j) {
+                            BB_scr[kk] = TV[i_F][j];
+                            kk += static_cast<std::size_t>(nr_BB_loc);
+                        }
+                        ++k;
+                    }
+                    ind_BB += static_cast<std::size_t>(nr_BB_loc) * static_cast<std::size_t>(ntv);
+                }
             }
+        }
+    }
 
-         }
-
-      } // End loop over columns
-
-   } // End of parallel region
-
-   // Free shared scratches
-   free(c2glo);
-
-   return ierr;
-
+    std::free(c2glo);
+    return 0;
 }

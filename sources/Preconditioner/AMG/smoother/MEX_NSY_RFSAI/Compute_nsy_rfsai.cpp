@@ -1,7 +1,7 @@
 #include "Compute_nsy_rfsai.h"
-#include <iostream>
 #include <cstdlib>
 #include <cstring>
+#include <iostream>
 #include <omp.h>
 #include "cpt_nsy_rfsai.h"
 #include "compress_nsy_fsai.h"
@@ -11,117 +11,72 @@
 
 using namespace std;
 
-int Compute_nsy_rfsai(const int nstep, const int step_size, const double eps,
-                      const int nn_A, const int *iat_A, const int *ja_A,
-                      const double *coef_A,
-                      int *&iat_FL, int *&ja_FL, double *&coef_FL,
-                      int *&iat_FU, int *&ja_FU, double *&coef_FU,
-                      const int num_threads){
+int Compute_nsy_rfsai(const int nstep, const int step_size, const rExt eps,
+                      const iReg nn_A, const iExt *iat_A, const iReg *ja_A,
+                      const rExt *coef_A,
+                      iExt *&iat_FL, iReg *&ja_FL, rExt *&coef_FL,
+                      iExt *&iat_FU, iReg *&ja_FU, rExt *&coef_FU,
+                      const int num_threads) {
+    int ierr = 0;
 
-   // Init error code
-   int ierr = 0;
+    if (false) {
+        cout << "Printing input Matrix" << endl;
+        FILE *ofile = fopen("mat_input.csr", "w");
+        if (!ofile) exit(1);
+        wrCSRmat(ofile, false, nn_A, iat_A, ja_A, coef_A);
+        fclose(ofile);
+    }
 
-   // Print the input matrix
-   if (false){
-      cout << "Printing input Matrix" << endl;
-      FILE *ofile = fopen("mat_input.csr","w"); if (!ofile) exit(1);
-      for (int i = 0; i < nn_A; i++){
-          for (int j = iat_A[i]; j < iat_A[i+1]; j++){
-             fprintf(ofile,"%10d %10d %25.15e\n",i+1,ja_A[j]+1,coef_A[j]);
-          }
-      }
-      fclose(ofile);
-   }
+    rExt *diag_A = nullptr;
+    extract_diag(nn_A, iat_A, ja_A, coef_A, diag_A, num_threads);
 
-   // --- Extract diagonal entries -------------------------------------------------------
+    iExt nt_A = iat_A[nn_A];
+    iExt *iat_Asym = static_cast<iExt*>(malloc((static_cast<std::size_t>(nn_A) + 1) * sizeof(iExt)));
+    iReg *ja_Asym = static_cast<iReg*>(malloc(static_cast<std::size_t>(nt_A) * sizeof(iReg)));
+    rExt *coef_Asym = static_cast<rExt*>(malloc(static_cast<std::size_t>(nt_A) * sizeof(rExt)));
+    rExt *coef_AT = nullptr;
 
-   double *diag_A = nullptr;
-   extract_diag(nn_A,iat_A,ja_A,coef_A,diag_A,num_threads);
+    auto cleanup = [&]() {
+        free(diag_A);
+        free(iat_Asym);
+        free(ja_Asym);
+        free(coef_Asym);
+        free(coef_AT);
+    };
 
-   // --- Symmetrize input matrix --------------------------------------------------------
+    if (iat_Asym == nullptr || ja_Asym == nullptr || coef_Asym == nullptr) {
+        cleanup();
+        cout << "Error in allocating symmetrize pattern A" << endl;
+        return 1;
+    }
+    memcpy(iat_Asym, iat_A, (static_cast<std::size_t>(nn_A) + 1) * sizeof(iExt));
+    memcpy(ja_Asym, ja_A, static_cast<std::size_t>(nt_A) * sizeof(iReg));
+    memcpy(coef_Asym, coef_A, static_cast<std::size_t>(nt_A) * sizeof(rExt));
 
-   int nt_A = iat_A[nn_A];
-   int *iat_Asym     = (int*) malloc((nn_A+1) * sizeof(int));
-   int *ja_Asym      = (int*) malloc(nt_A * sizeof(int));
-   double *coef_Asym = (double*) malloc(nt_A * sizeof(double));
-   double *coef_AT  = nullptr;
-   auto cleanup = [&]() {
-      if (diag_A) free(diag_A);
-      if (iat_Asym) free(iat_Asym);
-      if (ja_Asym) free(ja_Asym);
-      if (coef_Asym) free(coef_Asym);
-      if (coef_AT) free(coef_AT);
-   };
+    ierr = SymmetrizePattern(nn_A, iat_Asym, ja_Asym, coef_Asym, coef_AT, num_threads);
+    if (ierr != 0) {
+        cleanup();
+        cout << "Error in SymmetrizePattern" << endl;
+        return 2;
+    }
 
-   if (iat_Asym == nullptr || ja_Asym == nullptr || coef_Asym == nullptr){
-      cleanup();
-      cout << "Error in allocating symmetrize pattern A" << endl;
-      return 1;
-   }
-   memcpy(iat_Asym,iat_A,(nn_A+1)*sizeof(int)); 
-   memcpy(ja_Asym,ja_A,nt_A*sizeof(int)); 
-   memcpy(coef_Asym,coef_A,nt_A*sizeof(double)); 
+    ierr = cpt_nsy_rfsai(nstep, step_size, eps, nn_A, nt_A, diag_A, iat_Asym, ja_Asym, coef_Asym,
+                         coef_AT, iat_FL, ja_FL, coef_FL, coef_FU, num_threads);
+    if (ierr != 0) {
+        cleanup();
+        cout << "Error in cpt_nsy_rfsai" << endl;
+        return 3;
+    }
 
-   ierr = SymmetrizePattern(nn_A,iat_Asym,ja_Asym,coef_Asym,coef_AT,num_threads);
-   if (ierr != 0){
-      cleanup();
-      cout << "Error in SymmetrizePattern" << endl;
-      return 2;
-   }
+    iExt nt_FL = 0;
+    iExt nt_FU = 0;
+    ierr = compress_nsy_fsai(nn_A, nt_FL, nt_FU, iat_FL, ja_FL, iat_FU, ja_FU, coef_FL, coef_FU, num_threads);
+    if (ierr != 0) {
+        cleanup();
+        cout << "Error in compress_nsy_fsai" << endl;
+        return 4;
+    }
 
-   // Print the input matrix
-   if (false){
-      cout << "Printing transposed input Matrix" << endl;
-      FILE *ofile = fopen("mat_transposed.csr","w"); if (!ofile) exit(1);
-      for (int i = 0; i < nn_A; i++){
-          for (int j = iat_Asym[i]; j < iat_Asym[i+1]; j++){
-             fprintf(ofile,"%10d %10d %25.15e\n",i+1,ja_Asym[j]+1,coef_AT[j]);
-          }
-      }
-      fclose(ofile);
-      cout << "Printing symmetrized input Matrix" << endl;
-      ofile = fopen("mat_symmetrized.csr","w"); if (!ofile) exit(1);
-      for (int i = 0; i < nn_A; i++){
-          for (int j = iat_Asym[i]; j < iat_Asym[i+1]; j++){
-             fprintf(ofile,"%10d %10d %25.15e\n",i+1,ja_Asym[j]+1,coef_Asym[j]);
-          }
-      }
-      fclose(ofile);
-   }
-
-   // --- Compute the non-symmetric FSAI -------------------------------------------------
-
-   ierr = cpt_nsy_rfsai(nstep,step_size,eps,nn_A,nt_A,diag_A,iat_Asym,ja_Asym,coef_Asym,
-                        coef_AT,iat_FL,ja_FL,coef_FL,coef_FU,num_threads);
-   if (ierr != 0){
-      cleanup();
-      cout << "Error in cpt_nsy_rfsai" << endl;
-      return 3;
-   }
-
-   if (false){
-      FILE *pfile = fopen("mat_FL.csr","w"); if (!pfile) exit(1);
-      wrCSRmat(pfile,false,nn_A,iat_FL,ja_FL,coef_FL);
-      fclose(pfile);
-      pfile = fopen("mat_FU.csr","w"); if (!pfile) exit(1);
-      wrCSRmat(pfile,false,nn_A,iat_FL,ja_FL,coef_FU);
-      fclose(pfile);
-   }
-
-   // --- Compress the preconditioner (transposing FU) -----------------------------------
-
-   int nt_FL;
-   int nt_FU;
-   ierr = compress_nsy_fsai(nn_A,nt_FL,nt_FU,iat_FL,ja_FL,iat_FU,ja_FU,coef_FL,coef_FU,num_threads);
-   if (ierr != 0){
-      cleanup();
-      cout << "Error in compress_nsy_fsai" << endl;
-      return 4;
-   }
-
-   // Delete scratch vectors
-   cleanup();
-
-   return 0;
-
+    cleanup();
+    return 0;
 }

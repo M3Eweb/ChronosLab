@@ -19,6 +19,10 @@
 // Factor used to relax the condition on the max allowed row norm
 #define RELAX_FAC 1.5
 
+#ifndef BAMG_DEBUG
+#define BAMG_DEBUG false
+#endif
+
 #include "precision.h" // to use: iReg, rExt
 
 /**

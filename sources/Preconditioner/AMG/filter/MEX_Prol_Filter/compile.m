@@ -1,4 +1,16 @@
-mex -O -R2018a FilterProl_wrap.cpp FilterProl.cpp FilterProl_stripe.cpp abs_ri_heapsort.cpp...
-       ir_heapsort.cpp...
-       CXXFLAGS="-I./include/ -std=c++14 -O3 -fopenmp -fPIC" LDFLAGS="-std=c++14...
-       -fopenmp -O3 -z noexecstack" -lmwblas -lmwlapack
+function compile(opts)
+    thisDir = fileparts(mfilename('fullpath'));
+    root = thisDir;
+    while ~isempty(root) && ~isfile(fullfile(root, 'compileAll.m'))
+        parent = fileparts(root);
+        if strcmp(parent, root)
+            error('Could not locate ChronosLab root (compileAll.m not found).');
+        end
+        root = parent;
+    end
+    addpath(fullfile(root, 'sources', 'utils'));
+    if nargin < 1
+        opts = struct();
+    end
+    compileMexModule(thisDir, opts);
+end

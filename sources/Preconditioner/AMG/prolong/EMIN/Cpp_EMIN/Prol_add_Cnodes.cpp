@@ -1,84 +1,71 @@
-#include <stdlib.h>
+#include <cstdlib>
 #include <omp.h>
 #include "Prol_add_Cnodes.h"
 
-int Prol_add_Cnodes(const int np, const int nn, const int nn_C,
-                    const int* RESTRICT fcnode, const int* RESTRICT iat_in,
-                    const int* RESTRICT ja_in, const double* RESTRICT coef_in,
-                    int *&iat_out, int *&ja_out, double *&coef_out){
+int Prol_add_Cnodes(const int np, const iReg nn, const iReg nn_C,
+                    const iReg *RESTRICT fcnode, const iExt *RESTRICT iat_in,
+                    const iReg *RESTRICT ja_in, const rExt *RESTRICT coef_in,
+                    iExt *&iat_out, iReg *&ja_out, rExt *&coef_out) {
+    iExt nt_out = iat_in[nn] + static_cast<iExt>(nn_C);
+    iat_out  = static_cast<iExt*>(std::malloc((static_cast<std::size_t>(nn) + 1) * sizeof(iExt)));
+    ja_out   = static_cast<iReg*>(std::malloc(static_cast<std::size_t>(nt_out) * sizeof(iReg)));
+    coef_out = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(nt_out) * sizeof(rExt)));
+    if (!iat_out || !ja_out || !coef_out) return 1;
 
-   // Allocate new prolongation
-   int nt_out = iat_in[nn] + nn_C;
-   iat_out   = (int*) malloc( (nn+1)*sizeof(int) );
-   ja_out    = (int*) malloc( nt_out*sizeof(int) );
-   coef_out  = (double*) malloc( nt_out*sizeof(double) );
-   if (iat_out == nullptr || ja_out == nullptr || coef_out == nullptr ) return 1;
+    iExt *pt_loc = static_cast<iExt*>(std::malloc((static_cast<std::size_t>(np) + 1) * sizeof(iExt)));
+    if (!pt_loc) return 2;
 
-   // Allocate scratch
-   int *pt_loc = (int*) malloc( (np+1)*sizeof(int) );
-   if (pt_loc == nullptr) return 2;
+    #pragma omp parallel num_threads(np)
+    {
+        int mythid = omp_get_thread_num();
+        iReg bsize = nn / np;
+        iReg resto = nn % np;
+        iReg firstrow, nrowth;
+        if (mythid <= resto) {
+            nrowth = bsize + 1;
+            firstrow = mythid * nrowth;
+            if (mythid == resto) nrowth--;
+        } else {
+            nrowth = bsize;
+            firstrow = mythid * bsize + resto;
+        }
+        iReg lastrow = firstrow + nrowth;
 
-   #pragma omp parallel num_threads(np)
-   {
-       // Get thread ID and column partition
-      int mythid = omp_get_thread_num();
-      int bsize = nn/np;
-      int resto = nn%np;
-      int firstrow, nrowth, lastrow;
-      if (mythid <= resto) {
-         nrowth = bsize+1;
-         firstrow = mythid*nrowth;
-         if (mythid == resto) nrowth--;
-      } else {
-         nrowth = bsize;
-         firstrow = mythid*bsize + resto;
-      }
-      lastrow = firstrow + nrowth;
+        iExt count = 0;
+        for (iReg i = firstrow; i < lastrow; ++i) {
+            if (fcnode[i] >= 0) ++count;
+        }
+        pt_loc[mythid + 1] = count;
+        #pragma omp barrier
 
-      // Count the number of coarse nodes in each partition
-      int count = 0;
-      for (int i = firstrow; i < lastrow; i++) if (fcnode[i] >= 0) count++;
-      pt_loc[mythid+1] = count;
-      #pragma omp barrier
+        #pragma omp single
+        {
+            pt_loc[0] = 0;
+            for (int i = 0; i < np; ++i) pt_loc[i + 1] += pt_loc[i];
+        }
 
-      // Reduce pt_loc
-      #pragma omp single
-      {
-         pt_loc[0] = 0;
-         for (int i = 0; i < np; i++ ){
-            pt_loc[i+1] += pt_loc[i];
-         }
-      }
-
-      // Complete each chuck of prolongation
-      int iend = iat_in[firstrow];
-      int ind_out = iend + pt_loc[mythid];
-      for (int irow = firstrow; irow < lastrow; irow++){
-         iat_out[irow] = ind_out;
-         int istart = iend;
-         iend = iat_in[irow+1];
-         int node = fcnode[irow];
-         if (node >= 0){
-            // This is a COARSE node
-            ja_out[ind_out] = node;
-            coef_out[ind_out] = 1.0;
-            ind_out++;
-         } else {
-            // This is a FINE node
-            for (int j = istart; j < iend; j++){
-               ja_out[ind_out] = ja_in[j];
-               coef_out[ind_out] = coef_in[j];
-               ind_out++;
+        iExt iend = iat_in[firstrow];
+        iExt ind_out = iend + pt_loc[mythid];
+        for (iReg irow = firstrow; irow < lastrow; ++irow) {
+            iat_out[irow] = ind_out;
+            iExt istart = iend;
+            iend = iat_in[irow + 1];
+            iReg node = fcnode[irow];
+            if (node >= 0) {
+                ja_out[ind_out] = node;
+                coef_out[ind_out] = 1.0;
+                ++ind_out;
+            } else {
+                for (iExt j = istart; j < iend; ++j) {
+                    ja_out[ind_out] = ja_in[j];
+                    coef_out[ind_out] = coef_in[j];
+                    ++ind_out;
+                }
             }
-         }
-      }
-      if (mythid == np-1) iat_out[nn] = nt_out;
+        }
+        if (mythid == np - 1) iat_out[nn] = nt_out;
+    }
 
-   }
-
-   // Free scratch
-   free(pt_loc);
-
-   return 0;
-
+    std::free(pt_loc);
+    return 0;
 }

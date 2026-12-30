@@ -1,3 +1,7 @@
-void mult_K_matfree(const int np, const int nn_C, const int *iat_A, const int *ja_A,
-                    const double *coef_A, const int *iat_Pcol, const int *ja_Pcol,
-                    const double *vec_x, double *vec_y);
+#pragma once
+
+#include "precision.h"
+
+void mult_K_matfree(const int np, const iReg nn_C, const iExt *iat_A, const iReg *ja_A,
+                    const rExt *coef_A, const iExt *iat_Pcol, const iReg *ja_Pcol,
+                    const rExt *vec_x, rExt *vec_y);

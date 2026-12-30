@@ -1,1 +1,16 @@
-mex -R2018a SYM_aFSAI_compute.cpp compute_local_fsai.cpp cpt_afsai_coef.cpp CXXFLAGS="-fopenmp -fPIC" LDFLAGS="-fopenmp -z noexecstack" -lmwblas -lmwlapack
+function compile(opts)
+    thisDir = fileparts(mfilename('fullpath'));
+    root = thisDir;
+    while ~isempty(root) && ~isfile(fullfile(root, 'compileAll.m'))
+        parent = fileparts(root);
+        if strcmp(parent, root)
+            error('Could not locate ChronosLab root (compileAll.m not found).');
+        end
+        root = parent;
+    end
+    addpath(fullfile(root, 'sources', 'utils'));
+    if nargin < 1
+        opts = struct();
+    end
+    compileMexModule(thisDir, opts);
+end

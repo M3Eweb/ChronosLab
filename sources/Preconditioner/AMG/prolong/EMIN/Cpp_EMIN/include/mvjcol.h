@@ -1,11 +1,7 @@
-#if defined(_MSC_VER)
-    #define RESTRICT __restrict
-#elif defined(__GNUC__) || defined(__clang__)
-    #define RESTRICT __restrict__
-#else
-    #define RESTRICT
-#endif
+#pragma once
 
-void mvjcol( const int firstrow, const int nrows, const int* RESTRICT iat,
-             const int* RESTRICT ja, int* RESTRICT ja_T, int* RESTRICT punt,
-             int* RESTRICT perm);
+#include "precision.h"
+
+void mvjcol(const iReg firstrow, const iReg nrows, const iExt *RESTRICT iat,
+            const iReg *RESTRICT ja, iReg *RESTRICT ja_T, iExt *RESTRICT punt,
+            iExt *RESTRICT perm);

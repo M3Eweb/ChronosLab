@@ -1,3 +1,5 @@
 #pragma once
 
-void ri_sortsplit_nsy(const int n, const int ncut, double* R_vec, int* I_vec);
+#include "precision.h"
+
+void ri_sortsplit_nsy(const iReg n, const iReg ncut, rExt *R_vec, iReg *I_vec);

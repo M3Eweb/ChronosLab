@@ -23,8 +23,9 @@ function mat_PF = Filter_Prol(np,perc,tol,TV,mat_P)
 [nr_TV,ntv] = size(TV);
 
 % Convert reals into integers
-iat_P = int32(iat_P) - 1;
-ja_P = int32(ja_P) - 1;
+p = chronos_precision();
+iat_P = cast(iat_P, p.iExt) - 1;
+ja_P = cast(ja_P, p.iReg) - 1;
 
 % Convert TV in proper 1-D array
 TV = TV';
