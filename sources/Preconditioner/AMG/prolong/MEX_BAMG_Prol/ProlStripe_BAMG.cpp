@@ -114,7 +114,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
    if (DEBUG && BAMG_DEBUG){
       int myid = omp_get_thread_num();
       fprintf(DebEnv.t_logfile[myid],"---------------- BEGIN OF PROLONGATION -----------------\n");
-      fprintf(DebEnv.t_logfile[myid],"OFFSET of current partition: %d\n",firstrow_0);
+      fprintf(DebEnv.t_logfile[myid],"OFFSET of current partition: %" PRIiReg "\n",firstrow_0);
       fprintf(DebEnv.t_logfile[myid]," %9s %6s %6s %6s %6s %9s %9s\n","INOD","C/F",
               "dist","n_int","rank","row_norm","res_nrm");
       fflush(DebEnv.t_logfile[myid]);
@@ -138,7 +138,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
          //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
          if (DEBUG && BAMG_DEBUG){
             int myid = omp_get_thread_num();
-            fprintf(DebEnv.t_logfile[myid]," %9d COARSE %6s %6s %6s %9s %9s %8s\n",
+            fprintf(DebEnv.t_logfile[myid]," %9" PRIiReg " COARSE %6s %6s %6s %9s %9s %8s\n",
                     inod-firstrow_0,"0","0","0","0","0","-");
             fflush(DebEnv.t_logfile[myid]);
          }
@@ -186,7 +186,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
             //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
             if (DEBUG && BAMG_DEBUG){
                int myid = omp_get_thread_num();
-               fprintf(DebEnv.t_logfile[myid]," %9d   FINE",inod-firstrow_0);
+               fprintf(DebEnv.t_logfile[myid]," %9" PRIiReg "   FINE",inod-firstrow_0);
                fflush(DebEnv.t_logfile[myid]);
             }
             //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -248,22 +248,22 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
             if (DEBUG && BAMG_DEBUG){
                int myid = omp_get_thread_num();
                if (n_int > 0){
-                  fprintf(DebEnv.t_logfile[myid]," %6d %6d %6d %9.2e %9.2e",distance,n_int,
+                  fprintf(DebEnv.t_logfile[myid]," %6" PRIiReg " %6" PRIiReg " %6" PRIiReg " %9.2e %9.2e",distance,n_int,
                           row_rank,row_nrm,res_row/bnorm);
                } else {
-                  fprintf(DebEnv.t_logfile[myid]," %6d %6d %6d %9.2e %9.2e",distance,n_int,
+                  fprintf(DebEnv.t_logfile[myid]," %6" PRIiReg " %6" PRIiReg " %6" PRIiReg " %9.2e %9.2e",distance,n_int,
                           row_rank,row_nrm,1.0);
                }
                iReg inod0 = inod-firstrow_0;
                if (inod0 == 6){
                   fprintf(DebEnv.r_logfile,"row_nrm %e | res_row %e\n",row_nrm,res_row);
-                  fprintf(DebEnv.r_logfile,"NEIGHS: %d\n",n_int);
+                  fprintf(DebEnv.r_logfile,"NEIGHS: %" PRIiReg "\n",n_int);
                   for (int i = 0; i < n_int; i++){
-                     fprintf(DebEnv.r_logfile," %d %d\n",int_list[i],fcnodes[int_list[i]]);
+                     fprintf(DebEnv.r_logfile," %" PRIiReg " %" PRIiReg "\n",int_list[i],fcnodes[int_list[i]]);
                   }
                   fprintf(DebEnv.r_logfile,"---------------\n");
                   for (int i = 0; i < row_rank; i++){
-                     fprintf(DebEnv.r_logfile," %d",fcnodes[int_list[i]]);
+                     fprintf(DebEnv.r_logfile," %" PRIiReg "",fcnodes[int_list[i]]);
                   }
                   fprintf(DebEnv.r_logfile,"\n");
                   for (int i = 0; i < row_rank; i++){
@@ -387,7 +387,7 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
                      if (inod0 == 6){
                         int myid = omp_get_thread_num();
                         rExt res_row = (row_rank == 0) ? bnorm : inl_dnrm2(ntvecs-row_rank,&(coef_P[ind_P+row_rank]),1);
-                        fprintf(DebEnv.t_logfile[myid],"\nres_row %e row_nrm %e row_rank %d\n",
+                        fprintf(DebEnv.t_logfile[myid],"\nres_row %e row_nrm %e row_rank %" PRIiReg "\n",
                                 res_row,row_nrm,row_rank);
                      }
                   }
@@ -398,26 +398,26 @@ void ProlStripe_BAMG(const BAMG_params& params, iReg firstrow_0, iReg firstrow, 
                      int myid = omp_get_thread_num();
                      if (res_row > res_ass){
                         fprintf(DebEnv.t_logfile[myid]," %10s\n","REDUC. SET");
-                        fprintf(DebEnv.t_logfile[myid]," %9d   FINE",inod-firstrow_0);
-                        fprintf(DebEnv.t_logfile[myid]," %6d %6d %6d %9.2e %9.2e",distance,
+                        fprintf(DebEnv.t_logfile[myid]," %9" PRIiReg "   FINE",inod-firstrow_0);
+                        fprintf(DebEnv.t_logfile[myid]," %6" PRIiReg " %6" PRIiReg " %6" PRIiReg " %9.2e %9.2e",distance,
                                 n_int,row_rank,row_nrm,res_row/bnorm);
                         fprintf(DebEnv.t_logfile[myid]," %10s\n","LARGE ERR");
                         fprintf(DebEnv.t_logfile[myid],"NEIGHLIST: ");
                         for (iReg i = 0; i < n_neigh; i++){
                           if (fcnodes[neigh[i]] >= 0)
-                             fprintf(DebEnv.t_logfile[myid]," %8d",neigh[i]);
+                             fprintf(DebEnv.t_logfile[myid]," %8" PRIiReg "",neigh[i]);
                         }
                         fprintf(DebEnv.t_logfile[myid],"\n");
                      } else {
                         fprintf(DebEnv.t_logfile[myid]," %10s\n","REDUC. SET");
-                        fprintf(DebEnv.t_logfile[myid]," %9d   FINE",inod-firstrow_0);
-                        fprintf(DebEnv.t_logfile[myid]," %6d %6d %6d %9.2e %9.2e",distance,
+                        fprintf(DebEnv.t_logfile[myid]," %9" PRIiReg "   FINE",inod-firstrow_0);
+                        fprintf(DebEnv.t_logfile[myid]," %6" PRIiReg " %6" PRIiReg " %6" PRIiReg " %9.2e %9.2e",distance,
                                 n_int,row_rank,row_nrm,res_row/bnorm);
                         fprintf(DebEnv.t_logfile[myid]," %10s\n","LARGE NRM");
                         fprintf(DebEnv.t_logfile[myid],"NEIGHLIST: ");
                         for (iReg i = 0; i < n_neigh; i++){
                           if (fcnodes[neigh[i]] >= 0)
-                             fprintf(DebEnv.t_logfile[myid]," %8d",neigh[i]);
+                             fprintf(DebEnv.t_logfile[myid]," %8" PRIiReg "",neigh[i]);
                         }
                         fprintf(DebEnv.t_logfile[myid],"\n");
 

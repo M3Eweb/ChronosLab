@@ -189,8 +189,8 @@ int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C
                //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
                if (DEBUG){
                   fprintf(DebEnv.t_logfile[mythid],"-----------------------------------\n");
-                  fprintf(DebEnv.t_logfile[mythid],"GLOBAL ROW OF A (ICOL): %d %d %d\n",icol,nn,ncolth);
-                  fprintf(DebEnv.t_logfile[mythid],"Size of B_loc: %d %d\n",nr_BB_loc,ntv);
+                  fprintf(DebEnv.t_logfile[mythid],"GLOBAL ROW OF A (ICOL): %" PRIiReg " %" PRIiReg " %" PRIiReg "\n",icol,nn,ncolth);
+                  fprintf(DebEnv.t_logfile[mythid],"Size of B_loc: %" PRIiReg " %" PRIiReg "\n",nr_BB_loc,ntv);
                   fprintf(DebEnv.t_logfile[mythid],"\nB_loc:\n");
                   for (int i = 0; i < nr_BB_loc; i++){
                      for (int j = 0; j < ntv; j++)
@@ -238,7 +238,7 @@ int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C
                         fprintf(DebEnv.t_logfile[mythid]," %15.6e",std::abs(BB_scr[ind_BB+kk*l_ll+kk]));
                      fprintf(DebEnv.t_logfile[mythid],"\n");
                      fprintf(DebEnv.t_logfile[mythid],
-                             "%6d max_DR %15.6e min_DR %15.6e COND_1 %15.6e\n",icol,
+                             "%6" PRIiReg " max_DR %15.6e min_DR %15.6e COND_1 %15.6e\n",icol,
                              max_DR,min_DR,max_DR/min_DR);
                   }
                   //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@2
@@ -265,7 +265,7 @@ int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C
                         " conditioning larger than threshold: "
                         << max_DR / min_DR << " > " << condmax << std::endl;
                      if (DEBUG) fprintf(DebEnv.t_logfile[mythid],
-                            "%6d COND_LRG: max %15.6e min %15.6e cond %15.6e\n",
+                            "%6" PRIiReg " COND_LRG: max %15.6e min %15.6e cond %15.6e\n",
                             icol,max_DR,min_DR,max_DR / min_DR);
                      //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
 
@@ -367,7 +367,7 @@ int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C
                   if (DEBUG){
                      if (nr_BB_loc < ntv) fprintf(DebEnv.t_logfile[mythid],"FAT B\n");
                      //fprintf(DebEnv.t_logfile[mythid],"\nRANK B: %d\n",rank_BB);
-                     fprintf(DebEnv.t_logfile[mythid],"\n%6d COND_RID %15.6e RANK B %3d\n",icol,
+                     fprintf(DebEnv.t_logfile[mythid],"\n%6" PRIiReg " COND_RID %15.6e RANK B %3d\n",icol,
                              SIGMA[0]/SIGMA[rank_BB-1],rank_BB);
                      fprintf(DebEnv.t_logfile[mythid],"\nU = Q:\n");
                      for (int i = 0; i < nr_BB_loc; i++){
@@ -459,8 +459,8 @@ int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C
                   for (int j = 0; j < nr_BB_loc; j++)
                      rownorm += coef_P0[istart_patt+j]*coef_P0[istart_patt+j];
                   rownorm = std::sqrt(rownorm);
-                  fprintf(log,"%8d NORM RANDRES %d %20.10e %20.10e\n",icol,TRUERANK,norm_v2,rownorm);
-                  fprintf(reslog,"%8d %d %20.10e %20.10e\n",icol,TRUERANK,norm_v2,rownorm);
+                  fprintf(log,"%8" PRIiReg " NORM RANDRES %d %20.10e %20.10e\n",icol,TRUERANK,norm_v2,rownorm);
+                  fprintf(reslog,"%8" PRIiReg " %d %20.10e %20.10e\n",icol,TRUERANK,norm_v2,rownorm);
                   if (norm_v2 > 1.e-8){
                      fprintf(log,"norm_res %20.10e\n",norm_v2);
                      fprintf(log,"v rand:\n");
@@ -483,7 +483,7 @@ int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C
                   rExt norm = 0.0;
                   for (int j = 0; j < nr_BB_loc; j++)
                      norm += coef_P0[istart_patt+j]*coef_P0[istart_patt+j];
-                  fprintf(DebEnv.t_logfile[mythid],"ICOL %d ROWNORM %e\n",icol,std::sqrt(norm));
+                  fprintf(DebEnv.t_logfile[mythid],"ICOL %" PRIiReg " ROWNORM %e\n",icol,std::sqrt(norm));
                }
                //@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
 

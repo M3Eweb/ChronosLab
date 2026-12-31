@@ -28,6 +28,9 @@ nn_A = size(mat_A,1);
 nt_A = nnz(mat_A);
 [iat_A,ja_A,coef_A] = unpack_csr(mat_A);
 
+assert(nnz(mat_S) == nt_A && nn_S == nn_A, 'HybridClas_Prol:patternMismatch', ...
+    'mat_S and mat_A must have identical size and sparsity pattern.');
+
 % Create vecstart
 vecstart = zeros(np+1,1);
 bsize = floor(nn_S/np);
