@@ -1,14 +1,14 @@
 function [mat_I,c_mark] = cpt_ProlMEX_BAMG(level,params,nn_C,fcnodes,mat_S,TV,verb)
 %------------------------------------------------------------------------------------------
 %
-% Computes the prolongation using the BAMG algorithm (
+% Computes the prolongation using the BAMG algorithm
 %
 % MEX Wrapper function
 %
 % Input
 %
 % level:    level number (starting from 1)
-% params:   structure for DPLS .np        --> number of omp threads
+% params:   structure for BAMG .np        --> number of omp threads
 %                              .itmax_vol --> max iteration for maxVol
 %                              .dist_min  --> min distance for interpolation
 %                              .dist_max  --> max distance for interpolation
@@ -24,50 +24,23 @@ function [mat_I,c_mark] = cpt_ProlMEX_BAMG(level,params,nn_C,fcnodes,mat_S,TV,ve
 % TV:       test vector space
 %
 % Output
-% 
+%
 % mat_I:    prolongation matrix
 % c_mark:   marker for nodes to be promoted
 %
 %------------------------------------------------------------------------------------------
 
-% Extract necessary parameters from params
-np        = params.np;
-itmax_vol = params.itmax_Vol;
-dist_min  = params.dist_min;
-dist_max  = params.dist_max;
-mmax      = size(TV,2);
-maxcond   = params.maxcond;
-maxrownrm = params.maxrownrm;
-tol_vol   = params.tol_Vol;
-eps_prol  = params.eps_prol; 
-
-% Unpack the SoC matrix
-nn_S = size(mat_S,1);
-[iat_S,ja_S] = unpack_csr(mat_S);
-
-% Adjust numbering of COARSE nodes in fcnodes
 is_c = fcnodes > 0;
 fcnodes(is_c) = 0:sum(is_c)-1;
 fcnodes(~is_c) = -1;
 
-% Create some extra parameter
-nn_I = nn_S;
-nc_I = nn_C;
-ntv = size(TV,2);
+nn_I = size(mat_S, 1);
+ntv  = size(TV, 2);
 
-% Convert reals into integers
 p = chronos_precision();
-iat_S = cast(iat_S, p.iExt) - 1;
-ja_S = cast(ja_S, p.iReg) - 1;
-fcnodes = cast(fcnodes, p.iReg);
-verb = double(verb);
-
-[mat_I,c_mark] = cpt_Prolongation_BAMG(level,np,itmax_vol,dist_min,dist_max,...
-                        mmax,maxcond,maxrownrm,tol_vol,eps_prol,nn_S,...
-                        iat_S,ja_S,ntv,fcnodes,TV,nn_I,nc_I,verb);
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%fprintf('max irow: %d %d\n',max(irow_I))
-%fprintf('size(mat_I): %d %d\n',size(mat_I))
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+[mat_I, c_mark] = cpt_Prolongation_BAMG(level, params.np, params.itmax_Vol, ...
+    params.dist_min, params.dist_max, ntv, params.maxcond, params.maxrownrm, ...
+    params.tol_Vol, params.eps_prol, mat_S, ntv, cast(fcnodes, p.iReg), ...
+    TV, nn_I, nn_C, double(verb));
 
 return

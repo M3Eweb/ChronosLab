@@ -1,4 +1,4 @@
-#include "mex_c_utils.h"
+#include "mex_csc_csr.h"
 #include "BAMG.h"
 #include "BAMG_params.h"
 #include "DebEnv.h"
@@ -7,10 +7,16 @@
 #include <omp.h>
 #include <vector>
 
-// Returns [mat_I (sparse), c_mark] via zero-copy inputs, C++ TV transpose, and OpenMP CSR->CSC
-void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
-    if (nrhs != 19 || nlhs != 2) {
-        mexErrMsgIdAndTxt("BAMG:badArgCount", "Expected 19 inputs and 2 outputs.");
+// [mat_I, c_mark] = cpt_Prolongation_BAMG(level, np, itmax_vol, dist_min, dist_max,
+//                                         mmax, maxcond, maxrownrm, tol_vol, eps_prol,
+//                                         mat_S, ntv, fcnodes, TV, nn_I, nc_I, verb)
+void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
+{
+    if (nrhs != 17 || nlhs != 2) {
+        mexErrMsgIdAndTxt("BAMG:badArgCount", "Expected 17 inputs and 2 outputs.");
+    }
+    if (!mxIsSparse(prhs[10]) || mxIsComplex(prhs[10]) || !mxIsDouble(prhs[10])) {
+        mexErrMsgIdAndTxt("BAMG:badMatrix", "mat_S must be a sparse real double matrix.");
     }
 
     const int  level     = static_cast<int>(mxGetScalar(prhs[0]));
@@ -23,28 +29,32 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     const rExt maxrownrm = mxGetScalar(prhs[7]);
     const rExt tol_vol   = mxGetScalar(prhs[8]);
     const rExt eps_prol  = mxGetScalar(prhs[9]);
-    const iReg nn_S      = static_cast<iReg>(mxGetScalar(prhs[10]));
-    const iExt *iat_S    = mexGetCheckedInts<iExt>(prhs[11], "BAMG:badType", "iat_S");
-    const iReg *ja_S     = mexGetCheckedInts<iReg>(prhs[12], "BAMG:badType", "ja_S");
-    const iReg ntv       = static_cast<iReg>(mxGetScalar(prhs[13]));
-    const iReg *fcnodes  = mexGetCheckedInts<iReg>(prhs[14], "BAMG:badType", "fcnodes");
-    const rExt *TV_colm  = mxGetDoubles(prhs[15]);
-    const iReg nn_I      = static_cast<iReg>(mxGetScalar(prhs[16]));
-    const iReg nc_I      = static_cast<iReg>(mxGetScalar(prhs[17]));
-    const int  verb      = static_cast<int>(mxGetScalar(prhs[18]));
+    const mxArray *mat_S = prhs[10];
+    const iReg nn_S      = static_cast<iReg>(mxGetM(mat_S));
+    if (static_cast<iReg>(mxGetN(mat_S)) != nn_S) {
+        mexErrMsgIdAndTxt("BAMG:notSquare", "mat_S must be square.");
+    }
+    const iReg ntv       = static_cast<iReg>(mxGetScalar(prhs[11]));
+    const iReg *fcnodes  = mexGetCheckedInts<iReg>(prhs[12], "BAMG:badType", "fcnodes");
+    const rExt *TV_colm  = mxGetDoubles(prhs[13]);
+    const iReg nn_I      = static_cast<iReg>(mxGetScalar(prhs[14]));
+    const iReg nc_I      = static_cast<iReg>(mxGetScalar(prhs[15]));
+    const int  verb      = static_cast<int>(mxGetScalar(prhs[16]));
 
-    // Transpose column-major TV [nn_S x ntv] into row-major TV pointers expected by BAMG
+    std::vector<iExt> iat_S;
+    std::vector<iReg> ja_S;
+    chronos_mex::cscToCsrPattern(mat_S, np, iat_S, ja_S, false, false);
+
+    // Parallel transpose of column-major TV [nn_S x ntv] into row-major TV pointers expected by BAMG.
     std::vector<rExt> tv_flat(static_cast<std::size_t>(nn_S) * static_cast<std::size_t>(ntv));
     std::vector<rExt*> tv_ptr(static_cast<std::size_t>(nn_S));
+    #pragma omp parallel for schedule(static) num_threads(np)
     for (iReg i = 0; i < nn_S; ++i) {
-        tv_ptr[static_cast<std::size_t>(i)] = tv_flat.data() +
-            static_cast<std::size_t>(i) * static_cast<std::size_t>(ntv);
-    }
-    for (iReg j = 0; j < ntv; ++j) {
-        const rExt *col = TV_colm + static_cast<std::size_t>(j) * static_cast<std::size_t>(nn_S);
-        for (iReg i = 0; i < nn_S; ++i) {
-            tv_ptr[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] =
-                col[static_cast<std::size_t>(i)];
+        rExt *row = tv_flat.data() + static_cast<std::size_t>(i) * static_cast<std::size_t>(ntv);
+        tv_ptr[static_cast<std::size_t>(i)] = row;
+        for (iReg j = 0; j < ntv; ++j) {
+            row[static_cast<std::size_t>(j)] =
+                TV_colm[static_cast<std::size_t>(j) * static_cast<std::size_t>(nn_S) + static_cast<std::size_t>(i)];
         }
     }
 
@@ -78,85 +88,15 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     std::vector<iExt> vec_iat_I;
     std::vector<iReg> vec_ja_I, vec_c_mark;
     std::vector<rExt> vec_coef_I;
-    int ierr = BAMG(params, np, 0, nn_S, nn_S, iat_S, ja_S, ntv, fcnodes,
-                    tv_ptr.empty() ? nullptr : const_cast<const rExt* const*>(tv_ptr.data()),
-                    nt_I, vec_iat_I, vec_ja_I, vec_coef_I, vec_c_mark);
+    const int ierr = BAMG(params, np, 0, nn_S, nn_S, iat_S.data(), ja_S.data(), ntv, fcnodes,
+                          tv_ptr.empty() ? nullptr : const_cast<const rExt* const*>(tv_ptr.data()),
+                          nt_I, vec_iat_I, vec_ja_I, vec_coef_I, vec_c_mark);
     DebEnv.CloseDebugLog();
     if (ierr != 0) {
         mexErrMsgIdAndTxt("BAMG:computeError", "BAMG failed with error code %d.", ierr);
     }
 
-    if (nt_I > 0 && nc_I > 0 && nn_I > 0) {
-        int nth_used = np;
-        std::vector<iExt> thread_counts(static_cast<std::size_t>(np) * static_cast<std::size_t>(nc_I), 0);
-        std::vector<iExt> thread_offsets(static_cast<std::size_t>(np) * static_cast<std::size_t>(nc_I), 0);
-        std::vector<iExt> col_totals(static_cast<std::size_t>(nc_I), 0);
-
-        #pragma omp parallel num_threads(np)
-        {
-            int tid = omp_get_thread_num();
-            int nth = omp_get_num_threads();
-            #pragma omp single
-            nth_used = nth;
-
-            iReg r0 = static_cast<iReg>((static_cast<long long>(tid) * static_cast<long long>(nn_I)) / nth);
-            iReg r1 = static_cast<iReg>((static_cast<long long>(tid + 1) * static_cast<long long>(nn_I)) / nth);
-            iExt *tc = &thread_counts[static_cast<std::size_t>(tid) * static_cast<std::size_t>(nc_I)];
-            for (iReg r = r0; r < r1; ++r) {
-                for (iExt k = vec_iat_I[r]; k < vec_iat_I[r + 1]; ++k) {
-                    if (vec_coef_I[k] != 0.0) tc[vec_ja_I[k]]++;
-                }
-            }
-            #pragma omp barrier
-            #pragma omp for schedule(static)
-            for (iReg c = 0; c < nc_I; ++c) {
-                iExt sum = 0;
-                for (int t = 0; t < nth; ++t) {
-                    thread_offsets[static_cast<std::size_t>(t) * static_cast<std::size_t>(nc_I) + static_cast<std::size_t>(c)] = sum;
-                    sum += thread_counts[static_cast<std::size_t>(t) * static_cast<std::size_t>(nc_I) + static_cast<std::size_t>(c)];
-                }
-                col_totals[static_cast<std::size_t>(c)] = sum;
-            }
-        }
-
-        iExt nt_nz = 0;
-        for (iReg c = 0; c < nc_I; ++c) nt_nz += col_totals[static_cast<std::size_t>(c)];
-
-        plhs[0] = mxCreateSparse(static_cast<mwSize>(nn_I), static_cast<mwSize>(nc_I),
-                                 static_cast<mwSize>(std::max<iExt>(1, nt_nz)), mxREAL);
-        mwIndex *jc = mxGetJc(plhs[0]);
-        mwIndex *ir = mxGetIr(plhs[0]);
-        double  *pr = mxGetDoubles(plhs[0]);
-
-        jc[0] = 0;
-        for (iReg c = 0; c < nc_I; ++c) {
-            jc[c + 1] = jc[c] + static_cast<mwIndex>(col_totals[static_cast<std::size_t>(c)]);
-        }
-
-        if (nt_nz > 0) {
-            #pragma omp parallel num_threads(nth_used)
-            {
-                int tid = omp_get_thread_num();
-                iReg r0 = static_cast<iReg>((static_cast<long long>(tid) * static_cast<long long>(nn_I)) / nth_used);
-                iReg r1 = static_cast<iReg>((static_cast<long long>(tid + 1) * static_cast<long long>(nn_I)) / nth_used);
-                iExt *to = &thread_offsets[static_cast<std::size_t>(tid) * static_cast<std::size_t>(nc_I)];
-                for (iReg c = 0; c < nc_I; ++c) to[c] += static_cast<iExt>(jc[c]);
-                for (iReg r = r0; r < r1; ++r) {
-                    for (iExt k = vec_iat_I[r]; k < vec_iat_I[r + 1]; ++k) {
-                        rExt val = vec_coef_I[k];
-                        if (val == 0.0) continue;
-                        iExt dst = to[vec_ja_I[k]]++;
-                        ir[dst] = static_cast<mwIndex>(r);
-                        pr[dst] = val;
-                    }
-                }
-            }
-        }
-    } else {
-        plhs[0] = mxCreateSparse(static_cast<mwSize>(nn_I), static_cast<mwSize>(nc_I), 1, mxREAL);
-        mwIndex *jc = mxGetJc(plhs[0]);
-        for (iReg c = 0; c <= nc_I; ++c) jc[c] = 0;
-    }
+    plhs[0] = chronos_mex::csrToMxSparse(nn_I, nc_I, vec_iat_I.data(), vec_ja_I.data(), vec_coef_I.data(), np);
 
     plhs[1] = mxCreateDoubleMatrix(static_cast<mwSize>(nn_I), 1, mxREAL);
     double *cm = mxGetDoubles(plhs[1]);

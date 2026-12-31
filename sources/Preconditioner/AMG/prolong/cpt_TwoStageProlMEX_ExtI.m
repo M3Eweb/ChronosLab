@@ -3,37 +3,26 @@ function [P] = cpt_TwoStageProlMEX_ExtI(param,Clist,Fclist,Fflist,A,S_patt)
 nC  = numel(Clist);
 nFc = numel(Fclist);
 nn  = size(A, 1);
-nt_A = nnz(A);
-np  = param.np;
 
-% Unpack S_patt and A once across both stages
-assert(nnz(S_patt) == nt_A && size(S_patt,1) == nn, 'EXTI:patternMismatch', ...
-    'S_patt and A must have identical size and sparsity pattern.');
-[~,~,coef_S] = unpack_csr(S_patt);
-[iat_A,ja_A,coef_A] = unpack_csr(A);
+fcn1 = -2 * ones(nn, 1);
+fcn1(Clist) = 1;
+fcn1(Fclist) = 1;
+fcn1(Fflist) = -1;
+c_mask1 = (fcn1 > 0);
+fcn1(c_mask1) = (0:sum(c_mask1)-1)';
+nn_I1 = nC + nFc + sum(fcn1 == -1);
+
+fcn2 = -2 * ones(nn, 1);
+fcn2(Clist) = 1;
+fcn2(Fclist) = -1;
+c_mask2 = (fcn2 > 0);
+fcn2(c_mask2) = (0:sum(c_mask2)-1)';
+nn_I2 = nC + sum(fcn2 == -1);
+
 p = chronos_precision();
-iat_A  = cast(iat_A, p.iExt) - 1;
-ja_A   = cast(ja_A, p.iReg) - 1;
-coef_S = cast(coef_S, p.iReg);
-
-% Compute P1: interpolation from C+Fc to Ff
-fcnode = -2 * ones(nn, 1);
-fcnode(Clist) = 1;
-fcnode(Fclist) = 1;
-fcnode(Fflist) = -1;
-c_mask = (fcnode > 0);
-fcnode(c_mask) = (0:sum(c_mask)-1)';
-nn_I1 = nC + nFc + sum(fcnode == -1);
-P1 = cpt_Prolongation_EXTI(0,np,nn,nt_A,iat_A,ja_A,coef_A,coef_S,cast(fcnode,p.iReg),nn_I1,nC+nFc);
-
-% Compute P2: interpolation from C to Fc
-fcnode = -2 * ones(nn, 1);
-fcnode(Clist) = 1;
-fcnode(Fclist) = -1;
-c_mask = (fcnode > 0);
-fcnode(c_mask) = (0:sum(c_mask)-1)';
-nn_I2 = nC + sum(fcnode == -1);
-P2 = cpt_Prolongation_EXTI(0,np,nn,nt_A,iat_A,ja_A,coef_A,coef_S,cast(fcnode,p.iReg),nn_I2,nC);
+[P1, P2] = cpt_Prolongation_EXTI(0, param.np, A, S_patt, ...
+    cast(fcn1, p.iReg), nn_I1, nC + nFc, ...
+    cast(fcn2, p.iReg), nn_I2, nC);
 
 P = P1 * P2;
 end
