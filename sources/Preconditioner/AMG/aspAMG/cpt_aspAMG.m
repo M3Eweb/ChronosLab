@@ -86,8 +86,12 @@ end
 
 % Get the current size
 n = size(A,1);
-% Compute operator max eigenvalue
-[~,lmax_A,~] = eigs(A,1,'lm','FailureTreatment','keep','Display',0,'Tolerance',0.001,'MaxIterations',10);
+% Compute operator max eigenvalue only when verbose (used for info/printing)
+if verb
+   [~,lmax_A,~] = eigs(A,1,'lm','FailureTreatment','keep','Display',0,'Tolerance',0.001,'MaxIterations',10);
+else
+   lmax_A = NaN;
+end
 AMG_hrc.lmax_A = lmax_A;
 AMG_hrc.isPosDef = param.isPosDef;
 
@@ -307,8 +311,11 @@ else
    end
    AMG_hrc.P = P; clear P;
    AMG_hrc.Pf = Pf; clear Pf;
-   AMG_hrc.S = S; clear S;
-   AMG_hrc.S_patt = S_patt; clear S_patt;
+   if verb
+      AMG_hrc.S = S;
+      AMG_hrc.S_patt = S_patt;
+   end
+   clear S S_patt;
    AMG_hrc.TV = TV; clear TV;
    AMG_hrc.fcnode = fcnode;
    AMG_hrc.omega =smootherOp.omega;
