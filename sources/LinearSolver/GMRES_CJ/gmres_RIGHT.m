@@ -1,96 +1,70 @@
-%-----------------------------------------------------------------------------------------
-%
-% RIGHT preconditioned GMRES --- Native MATLAB implementation
-%
-%-----------------------------------------------------------------------------------------
-
 function [x,flag,relres,iter,resvec] = gmres_RIGHT(A,b,restart,tol,maxit,M1,M2,x,verb,varargin)
-%GMRES   Generalized Minimum Residual Method.
-%   X = GMRES(A,B) attempts to solve the system of linear equations A*X = B
-%   for X.  The N-by-N coefficient matrix A must be square and the right
-%   hand side column vector B must have length N. This uses the unrestarted
-%   method with MIN(N,10) total iterations.
+%GMRES_RIGHT   Right-preconditioned Generalized Minimum Residual Method.
+%   X = GMRES_RIGHT(A,B) attempts to solve the system of linear equations
+%   A*X = B for X. The N-by-N coefficient matrix A must be square and the
+%   right hand side column vector B must have length N. This uses the
+%   unrestarted method with MIN(N,10) total iterations.
 %
-%   X = GMRES(AFUN,B) accepts a function handle AFUN instead of the matrix
-%   A. AFUN(X) accepts a vector input X and returns the matrix-vector
+%   X = GMRES_RIGHT(AFUN,B) accepts a function handle AFUN instead of the
+%   matrix A. AFUN(X) accepts a vector input X and returns the matrix-vector
 %   product A*X. In all of the following syntaxes, you can replace A by
 %   AFUN.
 %
-%   X = GMRES(A,B,RESTART) restarts the method every RESTART iterations.
-%   If RESTART is N or [] then GMRES uses the unrestarted method as above.
+%   X = GMRES_RIGHT(A,B,RESTART) restarts the method every RESTART
+%   iterations. If RESTART is N or [] then GMRES_RIGHT uses the unrestarted
+%   method as above.
 %
-%   X = GMRES(A,B,RESTART,TOL) specifies the tolerance of the method.  If
-%   TOL is [] then GMRES uses the default, 1e-6.
+%   X = GMRES_RIGHT(A,B,RESTART,TOL) specifies the tolerance of the method.
+%   If TOL is [] then GMRES_RIGHT uses the default, 1e-6.
 %
-%   X = GMRES(A,B,RESTART,TOL,MAXIT) specifies the maximum number of outer
-%   iterations. Note: the total number of iterations is RESTART*MAXIT. If
-%   MAXIT is [] then GMRES uses the default, MIN(N/RESTART,10). If RESTART
-%   is N or [] then the total number of iterations is MAXIT.
+%   X = GMRES_RIGHT(A,B,RESTART,TOL,MAXIT) specifies the maximum number of
+%   outer iterations. Note: the total number of iterations is RESTART*MAXIT.
+%   If MAXIT is [] then GMRES_RIGHT uses the default, MIN(CEIL(N/RESTART),10).
+%   If RESTART is N or [] then the total number of iterations is MAXIT.
 %
-%   X = GMRES(A,B,RESTART,TOL,MAXIT,M) and
-%   X = GMRES(A,B,RESTART,TOL,MAXIT,M1,M2) use preconditioner M or M=M1*M2
-%   and effectively solve the system inv(M)*A*X = inv(M)*B for X. If M is
-%   [] then a preconditioner is not applied.  M may be a function handle
+%   X = GMRES_RIGHT(A,B,RESTART,TOL,MAXIT,M) and
+%   X = GMRES_RIGHT(A,B,RESTART,TOL,MAXIT,M1,M2) use right preconditioner M
+%   or M=M1*M2 and effectively solve A*inv(M)*Y = B with X = inv(M)*Y. If M
+%   is [] then a preconditioner is not applied. M may be a function handle
 %   returning M\X.
 %
-%   X = GMRES(A,B,RESTART,TOL,MAXIT,M1,M2,X0) specifies the first initial
-%   guess. If X0 is [] then GMRES uses the default, an all zero vector.
+%   X = GMRES_RIGHT(A,B,RESTART,TOL,MAXIT,M1,M2,X0) specifies the initial
+%   guess. If X0 is [] then GMRES_RIGHT uses the default, an all zero vector.
 %
-%   [X,FLAG] = GMRES(A,B,...) also returns a convergence FLAG:
-%    0 GMRES converged to the desired tolerance TOL within MAXIT iterations.
-%    1 GMRES iterated MAXIT times but did not converge.
+%   X = GMRES_RIGHT(A,B,RESTART,TOL,MAXIT,M1,M2,X0,VERB) controls periodic
+%   residual printing (default true).
+%
+%   [X,FLAG] = GMRES_RIGHT(A,B,...) also returns a convergence FLAG:
+%    0 GMRES_RIGHT converged to the desired tolerance TOL within MAXIT iterations.
+%    1 GMRES_RIGHT iterated MAXIT times but did not converge.
 %    2 preconditioner M was ill-conditioned.
-%    3 GMRES stagnated (two consecutive iterates were the same).
+%    3 GMRES_RIGHT stagnated or broke down.
 %
-%   [X,FLAG,RELRES] = GMRES(A,B,...) also returns the relative residual
-%   NORM(B-A*X)/NORM(B). If FLAG is 0, then RELRES <= TOL. Note with
-%   preconditioners M1,M2, the residual is NORM(M2\(M1\(B-A*X))).
+%   [X,FLAG,RELRES] = GMRES_RIGHT(A,B,...) also returns the unpreconditioned
+%   relative residual NORM(B-A*X)/NORM(B). If FLAG is 0, then RELRES <= TOL.
 %
-%   [X,FLAG,RELRES,ITER] = GMRES(A,B,...) also returns both the outer and
-%   inner iteration numbers at which X was computed: 0 <= ITER(1) <= MAXIT
+%   [X,FLAG,RELRES,ITER] = GMRES_RIGHT(A,B,...) also returns both the outer
+%   and inner iteration numbers at which X was computed: 0 <= ITER(1) <= MAXIT
 %   and 0 <= ITER(2) <= RESTART.
 %
-%   [X,FLAG,RELRES,ITER,RESVEC] = GMRES(A,B,...) also returns a vector of
-%   the residual norms at each inner iteration, including NORM(B-A*X0).
-%   Note with preconditioners M1,M2, the residual is NORM(M2\(M1\(B-A*X))).
+%   [X,FLAG,RELRES,ITER,RESVEC] = GMRES_RIGHT(A,B,...) also returns a vector
+%   of unpreconditioned residual norms at each inner iteration, including
+%   NORM(B-A*X0), updated with the true residual norm NORM(B-A*X) whenever X
+%   is explicitly formed (early convergence checks and restarts).
 %
-%   Example:
-%      n = 21; A = gallery('wilk',n);  b = sum(A,2);
-%      tol = 1e-12;  maxit = 15; M = diag([10:-1:1 1 1:10]);
-%      x = gmres(A,b,10,tol,maxit,M);
-%   Or, use this matrix-vector product function
-%      %-----------------------------------------------------------------%
-%      function y = afun(x,n)
-%      y = [0; x(1:n-1)] + [((n-1)/2:-1:0)'; (1:(n-1)/2)'].*x+[x(2:n); 0];
-%      %-----------------------------------------------------------------%
-%   and this preconditioner backsolve function
-%      %------------------------------------------%
-%      function y = mfun(r,n)
-%      y = r ./ [((n-1)/2:-1:1)'; 1; (1:(n-1)/2)'];
-%      %------------------------------------------%
-%   as inputs to GMRES:
-%      x1 = gmres(@(x)afun(x,n),b,10,tol,maxit,@(x)mfun(x,n));
-%
-%   Class support for inputs A,B,M1,M2,X0 and the output of AFUN:
-%      float: double
-%
-%   See also BICG, BICGSTAB, BICGSTABL, CGS, LSQR, MINRES, PCG, QMR, SYMMLQ,
-%   TFQMR, ILU, FUNCTION_HANDLE.
-
 %   References
 %   H.F. Walker, "Implementation of the GMRES Method Using Householder
 %   Transformations", SIAM J. Sci. Comp. Vol 9. No 1. January 1988.
-
-%   Copyright 1984-2022 The MathWorks, Inc.
+%
+%   Adapted from MATLAB's native GMRES (Copyright 1984-2022 The MathWorks, Inc.).
 
 if nargin < 2
     error(message('MATLAB:gmres:NumInputs'));
 end
 
-% Determine whether A is a matrix or a function.
+% Determine whether A is a matrix or a function
 [atype,afun] = iterchk(A);
 if strcmp(atype,'matrix')
-    % Check matrix and right hand side vector inputs have appropriate sizes
     [m,n] = size(A);
     if (m ~= n)
         error(message('MATLAB:gmres:SquareMatrix'));
@@ -135,9 +109,8 @@ if (nargin < 5) || isempty(maxit)
 end
 maxit = max(maxit, 0);
 
-
 if nargin < 9
-   verb = true;
+    verb = true;
 end
 
 if restarted
@@ -156,14 +129,14 @@ else
     inner = maxit;
 end
 
-% Check for all zero right hand side vector => all zero solution
-n2b = norm(b);                   % Norm of rhs vector, b
-if (n2b == 0)                    % if    rhs vector is all zeros
-    x = zeros(n,1);              % then  solution is all zeros
-    flag = 0;                    % a valid solution has been obtained
-    relres = 0;                  % the relative residual is actually 0/0
-    iter = [0 0];                % no iterations need be performed
-    resvec = 0;                  % resvec(1) = norm(b-A*x) = norm(0)
+% Check for all zero right hand side vector
+n2b = norm(b);
+if (n2b == 0)
+    x = zeros(n,1);
+    flag = 0;
+    relres = 0;
+    iter = [0 0];
+    resvec = 0;
     if (nargout < 2)
         itermsg('gmres',tol,maxit,0,flag,iter,NaN);
     end
@@ -209,23 +182,21 @@ if ((nargin > 9) && strcmp(atype,'matrix') && ...
     error(message('MATLAB:gmres:TooManyInputs'));
 end
 
-% Set up for the method
+% Set up solver state and stopping thresholds
 flag = 1;
-xmin = x;                        % Iterate which has minimal residual so far
-imin = 0;                        % "Outer" iteration at which xmin was computed
-jmin = 0;                        % "Inner" iteration at which xmin was computed
-tolb = tol * n2b;                % Relative tolerance
+xmin = x;
+imin = 0;
+jmin = 0;
+tolb = tol * n2b;
 evalxm = 0;
 stag = 0;
 moresteps = 0;
-maxmsteps = min([floor(n/50),5,n-maxit]);
+maxmsteps = max(1, min([floor(n/50), 5, max(1, n - inner)]));
 maxstagsteps = 3;
-minupdated = 0;
 
-x0iszero = (norm(x) == 0);
 r = b - iterapp('mtimes',afun,atype,x,varargin{:});
-normr = norm(r);                 % Norm of initial residual
-if (normr <= tolb)               % Initial guess is a good enough solution
+normr = norm(r);
+if (normr <= tolb)
     flag = 0;
     relres = normr / n2b;
     iter = [0 0];
@@ -236,99 +207,41 @@ if (normr <= tolb)               % Initial guess is a good enough solution
     return
 end
 
-%@@@@@@@@@@@@@@@@@@@@@ SKIP THIS PART @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-%minv_b = b;
-%
-%if existM1
-%    r = iterapp('mldivide',m1fun,m1type,r,varargin{:});
-%    if ~x0iszero
-%        minv_b = iterapp('mldivide',m1fun,m1type,b,varargin{:});
-%    else
-%        minv_b = r;
-%    end
-%    if ~allfinite(r) || ~allfinite(minv_b)
-%        flag = 2;
-%        x = xmin;
-%        relres = normr / n2b;
-%        iter = [0 0];
-%        resvec = normr;
-%        return
-%    end
-%end
-%
-%if existM2
-%    r = iterapp('mldivide',m2fun,m2type,r,varargin{:});
-%    if ~x0iszero
-%        minv_b = iterapp('mldivide',m2fun,m2type,minv_b,varargin{:});
-%    else
-%        minv_b = r;
-%    end
-%    if ~allfinite(r) || ~allfinite(minv_b)
-%        flag = 2;
-%        x = xmin;
-%        relres = normr / n2b;
-%        iter = [0 0];
-%        resvec = normr;
-%        return
-%    end
-%end
-%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+resvec = zeros(inner*outer+1,1);
+residx = 1;
+resvec(residx) = normr;
+% Track best iterate strictly from explicitly evaluated true residuals ||b - A*x||
+normrmin = normr;
+normr_act = normr;
 
-normr = norm(r);                 % norm of the preconditioned residual
-clear minv_b;
-tolb = tol * n2b;
-if (normr <= tolb)               % Initial guess is a good enough solution
-    flag = 0;
-    relres = normr / n2b;
-    iter = [0 0];
-    resvec = n2b;
-    if (nargout < 2)
-        itermsg('gmres',tol,maxit,[0 0],flag,iter,relres);
-    end
-    return
-end
-
-resvec = zeros(inner*outer+1,1);  % Preallocate vector for norm of residuals
-resvec(1) = normr;                % resvec(1) = norm(b-A*x0)
-normrmin = normr;                 % Norm of residual from xmin
-
-%  Preallocate J to hold the Given's rotation constants.
+% Preallocate Givens rotations and Householder Arnoldi workspace
 J = zeros(2,inner);
-
-U = zeros(n,inner);
+U = zeros(n,min(inner+1,n));
 R = zeros(inner,inner);
 w = zeros(inner+1,1);
 
 for outiter = 1 : outer
-    %  Construct u for Householder reflector.
-    %  u = r + sign(r(1))*||r||*e1
+    % Construct first Householder reflector u = r + sign(r(1))*||r||*e1
     u = r;
     normr = norm(r);
     beta = scalarsign(r(1))*normr;
     u(1) = u(1) + beta;
     u = u / norm(u);
-    
+
     U(:,1) = u;
-    
-    %  Apply Householder projection to r.
-    %  w = r - 2*u*u'*r;
     w(1) = -beta;
-    
+
     for initer = 1 : inner
-        %  Form P1*P2*P3...Pj*ej.
-        %  v = Pj*ej = ej - 2*u*u'*ej
+        % Form Krylov basis vector v = P1*P2*...*Pj*ej
         v = -2*(u(initer)')*u;
         v(initer) = v(initer) + 1;
-        %  v = P1*P2*...Pjm1*(Pj*ej)
         for k = (initer-1):-1:1
             Utemp = U(:,k);
             v = v - Utemp*(2*(Utemp'*v));
         end
-        %  Explicitly normalize v to reduce the effects of round-off.
         v = v/norm(v);
-        
-%@@@@@@@@@@@@@@@@@@ MODIFICATO QUI (SCAMBIATI A e M) @@@@@@@@@@@@@@@@@@@@@@@@
-        %  Apply Preconditioner.
+
+        % Apply right preconditioner M^{-1} = M2^{-1} M1^{-1}, then A
         if existM1
             v = iterapp('mldivide',m1fun,m1type,v,varargin{:});
             if ~allfinite(v)
@@ -336,7 +249,7 @@ for outiter = 1 : outer
                 break
             end
         end
-        
+
         if existM2
             v = iterapp('mldivide',m2fun,m2type,v,varargin{:});
             if ~allfinite(v)
@@ -345,67 +258,76 @@ for outiter = 1 : outer
             end
         end
 
-        %  Apply A to v.
         v = iterapp('mtimes',afun,atype,v,varargin{:});
-%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
 
-        %  Form Pj*Pj-1*...P1*Av.
+        % Apply Householder reflections Pj*...*P1 to A*M^{-1}*v
         for k = 1:initer
             Utemp = U(:,k);
             v = v - Utemp*(2*(Utemp'*v));
         end
-        
-        %  Determine Pj+1.
+
+        % Determine next Householder reflector P_{j+1}
+        happy = false;
         if (initer ~= length(v))
-            %  Construct u for Householder reflector Pj+1.
             u = v;
             u(1:initer) = 0;
             alpha = norm(u);
             if (alpha ~= 0)
                 alpha = scalarsign(v(initer+1))*alpha;
-                %  u = v(initer+1:end) +
-                %        sign(v(initer+1))*||v(initer+1:end)||*e_{initer+1)
                 u(initer+1) = u(initer+1) + alpha;
                 u = u / norm(u);
                 U(:,initer+1) = u;
-                
-                %  Apply Pj+1 to v.
-                %  v = v - 2*u*(u'*v);
                 v(initer+2:end) = 0;
                 v(initer+1) = -alpha;
+            else
+                happy = true;
             end
         end
-        
-        %  Apply Given's rotations to the newly formed v.
+
+        % Apply previous Givens rotations to the new Hessenberg column
         for colJ = 1:initer-1
             tmpv = v(colJ);
             v(colJ)   = conj(J(1,colJ))*v(colJ) + conj(J(2,colJ))*v(colJ+1);
             v(colJ+1) = -J(2,colJ)*tmpv + J(1,colJ)*v(colJ+1);
         end
-        
-        %  Compute Given's rotation Jm.
-        if ~(initer==length(v))
+
+        % Compute current Givens rotation and guard against singular Hessenberg
+        if ~(initer == length(v))
             rho = norm(v(initer:initer+1));
+            if rho == 0
+                initer = initer - 1;
+                flag = 3;
+                break
+            end
             J(:,initer) = v(initer:initer+1)./rho;
             w(initer+1) = -J(2,initer).*w(initer);
             w(initer) = conj(J(1,initer)).*w(initer);
             v(initer) = rho;
             v(initer+1) = 0;
+        else
+            if v(initer) == 0
+                initer = initer - 1;
+                flag = 3;
+                break
+            end
+            w(initer+1) = 0;
         end
-        
+
         R(:,initer) = v(1:inner);
-        
-        normr = abs(w(initer+1)); %@@@@@@ OK NEL CASO LEFT E NON PREC, VALE ANCHE PER RIGHT
-        resvec((outiter-1)*inner+initer+1) = normr;
-        %@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-        if mod((outiter-1)*inner+initer+1,10) == 0
-           if verb
-              fprintf('%5d %15.6e\n',(outiter-1)*inner+initer+1,normr);
-           end
+
+        normr = abs(w(initer+1));
+        residx = residx + 1;
+        resvec(residx) = normr;
+        itnum = (outiter-1)*inner + initer;
+        if verb && mod(itnum,10) == 0
+            fprintf('%5d %15.6e\n',itnum,normr);
         end
-        %@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-        normr_act = normr;
-        
+
+        % Exit inner loop on happy breakdown so the outer loop solves R(1:initer,1:initer)\w
+        if happy
+            break
+        end
+
         if (normr <= tolb || stag >= maxstagsteps || moresteps)
             if evalxm == 0
                 ytmp = R(1:initer,1:initer) \ w(1:initer);
@@ -415,102 +337,81 @@ for outiter = 1 : outer
                     additive(k) = additive(k) + ytmp(k);
                     additive = additive - U(:,k)*(2*(U(:,k)'*additive));
                 end
+                if existM1
+                    additive = iterapp('mldivide',m1fun,m1type,additive,varargin{:});
+                    if ~allfinite(additive)
+                        flag = 2;
+                        residx = residx - 1;
+                        break
+                    end
+                end
+                if existM2
+                    additive = iterapp('mldivide',m2fun,m2type,additive,varargin{:});
+                    if ~allfinite(additive)
+                        flag = 2;
+                        residx = residx - 1;
+                        break
+                    end
+                end
+                % Evaluate stagnation in x-space after applying M^{-1}
                 if norm(additive) < eps*norm(x)
                     stag = stag + 1;
                 else
                     stag = 0;
                 end
-                %@@@@@@@@@@@@@@@@@@@@@@ APPLY PRECONDITIONER TO additive @@@@@@@@
-                %  Apply Preconditioner.
-                if existM1
-                    additive = iterapp('mldivide',m1fun,m1type,additive,varargin{:});
-                    if ~allfinite(additive)
-                        flag = 2;
-                        break
-                    end
-                end
-                
-                if existM2
-                    additive = iterapp('mldivide',m2fun,m2type,additive,varargin{:});
-                    if ~allfinite(additive)
-                        flag = 2;
-                        break
-                    end
-                end
-                %@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
                 xm = x + additive;
                 evalxm = 1;
             elseif evalxm == 1
+                if R(initer,initer) == 0
+                    initer = initer - 1;
+                    residx = residx - 1;
+                    flag = 3;
+                    break
+                end
                 addvc = [-(R(1:initer-1,1:initer-1)\R(1:initer-1,initer))*...
                     (w(initer)/R(initer,initer)); w(initer)/R(initer,initer)];
-                if norm(addvc) < eps*norm(xm)
-                    stag = stag + 1;
-                else
-                    stag = 0;
-                end
                 additive = U(:,initer)*(-2*addvc(initer)*conj(U(initer,initer)));
                 additive(initer) = additive(initer) + addvc(initer);
                 for k = initer-1 : -1 : 1
                     additive(k) = additive(k) + addvc(k);
                     additive = additive - U(:,k)*(2*(U(:,k)'*additive));
                 end
-                %@@@@@@@@@@@@@@@@@@@@@@ APPLY PRECONDITIONER TO additive @@@@@@@@
-                %  Apply Preconditioner.
                 if existM1
                     additive = iterapp('mldivide',m1fun,m1type,additive,varargin{:});
                     if ~allfinite(additive)
                         flag = 2;
+                        residx = residx - 1;
                         break
                     end
                 end
-                
                 if existM2
                     additive = iterapp('mldivide',m2fun,m2type,additive,varargin{:});
                     if ~allfinite(additive)
                         flag = 2;
+                        residx = residx - 1;
                         break
                     end
                 end
-                %@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+                % Evaluate stagnation in x-space after applying M^{-1}
+                if norm(additive) < eps*norm(xm)
+                    stag = stag + 1;
+                else
+                    stag = 0;
+                end
                 xm = xm + additive;
             end
+
             r = b - iterapp('mtimes',afun,atype,xm,varargin{:});
-            if norm(r) <= tol*n2b
-                x = xm;
-                flag = 0;
-                iter = [outiter, initer];
-                break
-            end
-            %@@@@@@@@@@@@@@@@ RIMOSSO @@@@@@@@@@@@@@@@@@@@@@@@
-            %minv_r = r;
-            %if existM1
-            %    minv_r = iterapp('mldivide',m1fun,m1type,r,varargin{:});
-            %    if ~allfinite(minv_r)
-            %        flag = 2;
-            %        break
-            %    end
-            %end
-            %if existM2
-            %    minv_r = iterapp('mldivide',m2fun,m2type,minv_r,varargin{:});
-            %    if ~allfinite(minv_r)
-            %        flag = 2;
-            %        break
-            %    end
-            %end
-            %
-            %normr_act = norm(minv_r);
             normr_act = norm(r);
-            %@@@@@@@@@@@@@@@@ RIMOSSO @@@@@@@@@@@@@@@@@@@@@@@@
-            resvec((outiter-1)*inner+initer+1) = normr_act;
-            
+            resvec(residx) = normr_act;
+
             if normr_act <= normrmin
                 normrmin = normr_act;
                 imin = outiter;
                 jmin = initer;
                 xmin = xm;
-                minupdated = 1;
             end
-            
+
             if normr_act <= tolb
                 x = xm;
                 flag = 0;
@@ -527,37 +428,29 @@ for outiter = 1 : outer
                     end
                     flag = 3;
                     iter = [outiter, initer];
-                    break;
+                    break
                 end
             end
         end
-        
-        if normr_act <= normrmin
-            normrmin = normr_act;
-            imin = outiter;
-            jmin = initer;
-            minupdated = 1;
-        end
-        
+
         if stag >= maxstagsteps
             flag = 3;
-            break;
+            break
         end
-    end         % ends inner loop
-    
+    end
+
     if isempty(initer)
         initer = 0;
     end
-    
-    evalxm = 0;
-    
-    if flag ~= 0
-        if minupdated
-            idx = jmin;
-        else
-            idx = initer;
-        end
-        if idx > 0 % Allow case inner==0 to flow through
+
+    if flag == 0 || flag == 2
+        break
+    end
+
+    % Update solution over full inner cycle unless xm was just evaluated on stagnation exit
+    if ~(flag == 3 && evalxm == 1)
+        idx = initer;
+        if idx > 0
             y = R(1:idx,1:idx) \ w(1:idx);
             additive = U(:,idx)*(-2*y(idx)*conj(U(idx,idx)));
             additive(idx) = additive(idx) + y(idx);
@@ -565,69 +458,50 @@ for outiter = 1 : outer
                 additive(k) = additive(k) + y(k);
                 additive = additive - U(:,k)*(2*(U(:,k)'*additive));
             end
-            %@@@@@@@@@@@@@@@@@@@@@@ APPLY PRECONDITIONER TO additive @@@@@@@@
-            %  Apply Preconditioner.
             if existM1
                 additive = iterapp('mldivide',m1fun,m1type,additive,varargin{:});
                 if ~allfinite(additive)
                     flag = 2;
+                    residx = residx - 1;
                     break
                 end
             end
-            
             if existM2
                 additive = iterapp('mldivide',m2fun,m2type,additive,varargin{:});
                 if ~allfinite(additive)
                     flag = 2;
+                    residx = residx - 1;
                     break
                 end
             end
-            %@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
             x = x + additive;
         end
-        if minupdated
-            xmin = x;
-        end
         r = b - iterapp('mtimes',afun,atype,x,varargin{:});
-        %@@@@@@@@@@@@@@@@@@@@@ TOLTO @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-        %minv_r = r;
-        %if existM1
-        %    minv_r = iterapp('mldivide',m1fun,m1type,r,varargin{:});
-        %    if ~allfinite(minv_r)
-        %        flag = 2;
-        %        break
-        %    end
-        %end
-        %if existM2
-        %    minv_r = iterapp('mldivide',m2fun,m2type,minv_r,varargin{:});
-        %    if ~allfinite(minv_r)
-        %        flag = 2;
-        %        break
-        %    end
-        %end
-        %normr_act = norm(minv_r);
-        %r = minv_r;
         normr_act = norm(r);
-        %@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+        resvec(residx) = normr_act;
+
+        if normr_act <= normrmin
+            xmin = x;
+            normrmin = normr_act;
+            imin = outiter;
+            jmin = initer;
+        end
     end
-    
-    if normr_act <= normrmin
-        xmin = x;
-        normrmin = normr_act;
-        imin = outiter;
-        jmin = initer;
-    end
-    
-    if flag == 3
-        break;
-    end
+
+    % Reset per-cycle state before next restart
+    evalxm = 0;
+    moresteps = 0;
+    stag = 0;
+
     if normr_act <= tolb
         flag = 0;
         iter = [outiter, initer];
-        break;
+        break
     end
-    minupdated = 0;
-end         % ends outer loop
+    if flag == 3
+        break
+    end
+end
 
 if isempty(outiter)
     outiter = 0;
@@ -635,7 +509,7 @@ if isempty(outiter)
     normr_act = normrmin;
 end
 
-% returned solution is that with minimum residual
+% Return converged iterate or best true-residual iterate seen
 if flag == 0
     relres = normr_act / n2b;
 else
@@ -644,12 +518,9 @@ else
     relres = normrmin / n2b;
 end
 
-resvec = resvec(1:max(outiter-1,0)*inner+initer+1);
-if flag == 2 && initer ~= 0
-    resvec(end) = [];
-end
+resvec = resvec(1:residx);
 
-% only display a message if the output flag is not used
+% Display convergence summary only when flag is not requested
 if nargout < 2
     if restarted
         itermsg(sprintf('gmres(%d)',restart),tol,maxit,[outiter initer],flag,iter,relres);
