@@ -194,14 +194,26 @@ else
    if verb
       fprintf('BEGIN: Computing the coarse nodes\n');
    end
+   need_patt = ~strcmpi(param.prolong.proltype, 'BAMG');
+   np_coarsen = param.smoother.nthread;
    if ~use_aggressive
-      [fcnode,clist,flist,S,S_patt] = coarsen(param.coarsen,A,smootherOp,TV,verb);
+      if need_patt
+         [fcnode,clist,flist,S,S_patt] = coarsen(param.coarsen,A,smootherOp,TV,verb,param.symm,np_coarsen);
+      else
+         [fcnode,clist,flist,S] = coarsen(param.coarsen,A,smootherOp,TV,verb,param.symm,np_coarsen);
+         S_patt = [];
+      end
       num_f = numel(flist);
       num_c = numel(clist);
       fclist = 0;
       fflist = 0;
    else
-      [fcnode,clist,fclist,fflist,S,S_patt] = agg_coarsen(param.coarsen,A,smootherOp,TV,verb);
+      if need_patt
+         [fcnode,clist,fclist,fflist,S,S_patt] = agg_coarsen(param.coarsen,A,smootherOp,TV,verb,param.symm,np_coarsen);
+      else
+         [fcnode,clist,fclist,fflist,S] = agg_coarsen(param.coarsen,A,smootherOp,TV,verb,param.symm,np_coarsen);
+         S_patt = [];
+      end
       num_f = numel(fclist) + numel(fflist);
       num_c = numel(clist);
    end

@@ -54,28 +54,38 @@ if verb
    fprintf('Filtering SoC\n')
    fprintf('Average NNZR before filtering: %f\n',nnz(A)/size(A,1))
 end
+need_patt = (nargout >= 2);
 if tau >= 0
-   sf = ss;
-   sf(sf <= tau)=0;
-   S = sparse(ii,jj,sf,nn,nn);
-   sp = ss;
-   sp(ss <= tau)=-1;
-   sp(ss >  tau)=1;
-   S_patt = sparse(ii,jj,sp,nn,nn);
+   keep = ss > tau;
+   S = sparse(ii(keep),jj(keep),ss(keep),nn,nn);
+   if need_patt
+      sp = -ones(numel(ss),1);
+      sp(keep) = 1;
+      S_patt = sparse(ii,jj,sp,nn,nn);
+   end
 else
    ncut = ceil(-nn*tau);
    if ncut < numel(ss)
-      [ss,perm] = sort(ss,'descend');
-      ii_f = ii(perm(1:ncut));
-      jj_f = jj(perm(1:ncut));
-      sf = ss(1:ncut);
-      S = sparse(ii_f,jj_f,sf,nn,nn);
-      sp = ones(numel(ss),1);
-      sp(ncut+1:end) = -1;
-      S_patt = sparse(ii(perm),jj(perm),sp,nn,nn);
+      % Find cutoff scalar without permuting CSC-ordered (ii,jj)
+      ss_desc = sort(ss,'descend');
+      lim_val = ss_desc(ncut);
+      clear ss_desc;
+      keep = ss > lim_val;
+      rem = ncut - sum(keep);
+      if rem > 0
+         keep(find(ss == lim_val, rem, 'first')) = true;
+      end
+      S = sparse(ii(keep),jj(keep),ss(keep),nn,nn);
+      if need_patt
+         sp = -ones(numel(ss),1);
+         sp(keep) = 1;
+         S_patt = sparse(ii,jj,sp,nn,nn);
+      end
    else
       S = sparse(ii,jj,ss,nn,nn);
-      S_patt = sparse(ii,jj,ones(numel(ss),1),nn,nn);
+      if need_patt
+         S_patt = sparse(ii,jj,ones(numel(ss),1),nn,nn);
+      end
    end
 end
 if verb

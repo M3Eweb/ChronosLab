@@ -214,7 +214,7 @@ if strcmpi(prol_emin,'EMIN')
    if strcmpi(param.coarsen.SoC_type, 'DOM') && param.coarsen.tau == param.prolong.patt_tau
       S_emin = S;
    else
-      [S_emin,~] = cpt_SoC_dom(param.prolong.patt_tau,A,verb);
+      S_emin = cpt_SoC_dom(param.prolong.patt_tau,A,verb,param.prolong.np);
    end
    if verb
       fprintf('\nDensity of S_emin over S: %10.2f\n',nnz(S_emin)/nnz(S));

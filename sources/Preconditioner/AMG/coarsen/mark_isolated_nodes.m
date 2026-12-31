@@ -1,8 +1,5 @@
-function [fcnodes,ndir] = mark_isolated_nodes(A,fcnodes)
+function [fcnodes,ndir] = mark_isolated_nodes(A,np)
 
-col_counts = full(sum(A ~= 0, 1))';
-iso = find(col_counts == 1);
-fcnodes(iso) = -2;
-ndir = numel(iso);
+[fcnodes,ndir] = MEX_markIsolated(A,np);
 
 return
