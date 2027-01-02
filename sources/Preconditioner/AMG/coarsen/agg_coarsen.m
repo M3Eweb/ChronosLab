@@ -1,4 +1,4 @@
-function [fcnode,Clist,Fclist,Fflist,S,S_patt] = agg_coarsen(param,A,smootherOp,TV,verb)
+function [fcnode,Clist,Fclist,Fflist,S,S_patt] = agg_coarsen(param,A,smootherOp,TV,verb,isSymA,np)
 %-----------------------------------------------------------------------------------------
 %
 % Function to create the coarse space as a Fine/Coarse indicator and the lists of fine and
@@ -32,66 +32,58 @@ function [fcnode,Clist,Fclist,Fflist,S,S_patt] = agg_coarsen(param,A,smootherOp,
 SoC_type = param.SoC_type;
 tau      = param.tau;
 
-% Initialize all nodes as free
-CFc_Ff_node = zeros(size(A,1),1);
-
 % Find Dirichlet nodes
-[CFc_Ff_node,ndir] = mark_isolated_nodes(A,CFc_Ff_node);
+[CFc_Ff_node,ndir] = mark_isolated_nodes(A,np);
 
+need_patt = (nargout >= 6);
 switch upper(SoC_type)
    case 'AFF'
-      % Compute strength of connections (use the pattern of A to evaluate affinities)
-      [S,S_patt] = cpt_SoC_aff(tau,A,A,TV,verb);
+      if need_patt
+         [S,S_patt] = cpt_SoC_aff(tau,A,A,TV,verb,np);
+      else
+         S = cpt_SoC_aff(tau,A,A,TV,verb,np);
+      end
+      isSymS = true;
    case 'CLA'
-      % Compute classicla strength of connections
-      [S,S_patt] = cpt_SoC_cla(tau,A,verb);
+      if need_patt
+         [S,S_patt] = cpt_SoC_cla(tau,A,verb,np);
+      else
+         S = cpt_SoC_cla(tau,A,verb,np);
+      end
+      isSymS = isSymA;
    case 'CLANSY'
-      % Compute classicla strength of connections (non-symmetrize)
-      [S,S_patt] = cpt_SoC_nsyCla(tau,A,verb);
+      if need_patt
+         [S,S_patt] = cpt_SoC_nsyCla(tau,A,verb,np);
+      else
+         S = cpt_SoC_nsyCla(tau,A,verb,np);
+      end
+      isSymS = false;
    case 'DOM'
-      % Compute strength of connections based on diagonal dominance
-      [S,S_patt] = cpt_SoC_dom(tau,A,verb);
+      if need_patt
+         [S,S_patt] = cpt_SoC_dom(tau,A,verb,np);
+      else
+         S = cpt_SoC_dom(tau,A,verb,np);
+      end
+      isSymS = isSymA && (tau >= 0);
    case 'ALG'
-      % Compute strength of connections based on diagonal dominance
-      [S,S_patt] = cpt_SoC_AlgDist(tau,smootherOp,A,verb);
+      if need_patt
+         [S,S_patt] = cpt_SoC_AlgDist(tau,smootherOp,A,verb);
+      else
+         S = cpt_SoC_AlgDist(tau,smootherOp,A,verb);
+      end
+      isSymS = isSymA && (tau >= 0);
    otherwise
       err_msg = [SoC_type ' is not a valid key for SoC'];
       error(err_msg);
 end
 if verb
    fprintf('NNZR of original matrix:     %10.2f\n',nnz(A)/size(A,1)-1);
-end
-Stmp = S;
-Stmp = Stmp - spdiags(diag(Stmp), 0, size(Stmp,1), size(Stmp,2));
-if verb
-   fprintf('NNZR of filtered SoC matrix: %10.2f\n',nnz(Stmp)/size(Stmp,1));
+   fprintf('NNZR of filtered SoC matrix: %10.2f\n',(nnz(S)-nnz(diag(S)))/size(S,1));
 end
 
-% Compute the Maximum Independent Set
-
-% First stage (same of the usual coarsening)
-[CFc_Ff_node, CFclist, Fflist] = cpt_PMIS(S, CFc_Ff_node,verb);
-
-% Condense the SoC graph for second stage of coarsening
-S_CFc = mk_SoC_FcC(S, CFclist,CFc_Ff_node);
-
-% Second stage (aggressive coarsening)
-% Initialize all nodes as free
-Fc_C_node = zeros(size(S_CFc,1),1);
-
-% Compute PMIS
-[Fc_C_node, Clist_loc, Fclist_loc] = cpt_PMIS(S_CFc, Fc_C_node,verb);
-Clist = CFclist(Clist_loc);
-Fclist = CFclist(Fclist_loc);
-
-% Compute fcnode
-nC = numel(Clist);
-nFc = numel(Fclist);
-nFf = numel(Fflist);
-fcnode = zeros(nC+nFc+nFf,1);
-fcnode(Clist) = 1;
-fcnode(fcnode>0) = 1:nC;
-fcnode(fcnode==0) = -(1:nFc+nFf);
+% Fused two-stage parallel Luby PMIS and distance-two graph
+nn = size(S,1);
+[fcnode, Clist, Fclist, Fflist] = MEX_aggPMIS(S, CFc_Ff_node, isSymS, np, rand(nn,1), randi(2^31 - 1));
 
 if verb
    fprintf('# of Dirichlet nodes: %10d\n',ndir);

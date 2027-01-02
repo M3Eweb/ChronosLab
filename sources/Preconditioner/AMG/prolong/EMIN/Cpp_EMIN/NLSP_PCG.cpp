@@ -22,18 +22,17 @@
  * 1 ---> allocation error for global scratches
  *
 *****************************************************************************************/
-int NLSP_PCG(const int np, const int prec_type, const int nn, const int nn_C,
-             const int nn_K, const int ntv, const int *perm, const int *iperm,
-             const double Tr_A, const int *iat_K, const int *ja_K, const double *coef_K,
-             const double *D_inv, const int *iat_patt, const int *iat_Tpatt,
-             const int *pt_Z, const int *pt_col_Z, const double *mat_Z, const double *vec_f,
-             const int itmax, int &iter, double &relres, double *vec_P){
+#include "NLSP_PCG.h"
 
-   // Init error code
+int NLSP_PCG(const int np, const int prec_type, const iReg nn, const iReg nn_C,
+             const iExt nn_K, const iReg ntv, const iExt *perm, const iExt *iperm,
+             const rExt Tr_A, const iExt *iat_K, const iReg *ja_K, const rExt *coef_K,
+             const rExt *D_inv, const iExt *iat_patt, const iExt *iat_Tpatt,
+             const iExt *pt_Z, const iReg *pt_col_Z, const rExt *mat_Z, const rExt *vec_f,
+             const int itmax, int &iter, rExt &relres, rExt *vec_P){
+
    int ierr = 0;
-
-   // Get size of nullspace system
-   int nequ = pt_col_Z[nn];
+   iReg nequ = pt_col_Z[nn];
 
    // Allocate scratches @@@@@@@@@MOLTI VETTORI POSSONO ESSERE RIDOTTI
    double *sol = (double*) malloc( nequ*sizeof(double) );

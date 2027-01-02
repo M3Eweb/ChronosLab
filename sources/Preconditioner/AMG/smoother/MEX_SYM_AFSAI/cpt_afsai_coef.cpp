@@ -90,57 +90,6 @@ while(true){
 
 //----------------------------------------------------------------------------------------
 
-void swapi(iReg &i1, iReg &i2){
-iReg tmp = i1;
-i1 = i2;
-i2 = tmp;
-}
-
-//----------------------------------------------------------------------------------------
-
-void iheapsort(iReg * const x1, iReg n){
-
-for (iReg node = 2; node < n+1; node ++){
-   iReg i = node;
-   iReg j = i/2;
-   while( x1[j-1] < x1[i-1] ){
-      swapi(x1[j-1],x1[i-1]);
-      i = j;
-      j = i/2;
-      if (i == 1) break;
-   }
-}
-
-for (iReg i = n; i > 1; i --){
-   swapi(x1[i-1],x1[0]);
-   iReg k = i - 1;
-   iReg ik = 1;
-   iReg jk = 2;
-   if (k >= 3){
-      if (x1[2] > x1[1]) jk = 3;
-   }
-   bool cont_cycle = false;
-   if (jk <= k){
-      if (x1[jk-1] > x1[ik-1]) cont_cycle = true;
-   }
-   while (cont_cycle){
-      swapi(x1[jk-1],x1[ik-1]);
-      ik = jk;
-      jk = ik*2;
-      if (jk+1 <= k){
-         if (x1[jk] > x1[jk-1]) jk = jk+1;
-      }
-      cont_cycle = false;
-      if (jk <= k){
-         if (x1[jk-1] > x1[ik-1]) cont_cycle = true;
-      }
-   }
-}
-
-}
-
-//----------------------------------------------------------------------------------------
-
 void gather_fullsys(bool &nulrhs, iReg irow, iReg mrow, iReg jendbloc, iReg nequ,
                     iExt nterm, iReg mmax, const iExt * const iat, const iReg * const ja,
                     const iReg * const vecinc, const rExt * const mat_A,
@@ -307,7 +256,7 @@ for (iReg i = mrow+ncut+1; i < mrow+ind_WR+1; i ++){
 
 // Update IWN dimension and sort it
 mrow += ncut;
-iheapsort(IWN,mrow);
+heapsort(IWN,mrow);
 
 }
 
@@ -321,11 +270,6 @@ void cpt_afsai_coef(iReg chunk_size, iReg n_step, iReg step_size, rExt tau, rExt
 
 // Set parameters
 iReg mrow_min = 5;
-
-// warning message for the use of BLAS and LAPACK
-if ( sizeof(iReg) != sizeof(iBlas) || sizeof(iReg) != sizeof(iLapack) ){
-   throw "WARNING: check integer kind compatibility with BLAS and LAPACK";
-}
 
 // Compute maximum number of steps
 iReg mmax = n_step * step_size;
@@ -443,7 +387,9 @@ for( iReg irow = 1; irow < nrows+1; irow++){
          if (nulrhs == false && mrow > 0){
 
             // If the rhs is not null
-            lapack_int info = LAPACKE_dpotrf(LAPACK_COL_MAJOR,'L',mrow,full_A.data(),mmax);
+            lapack_int info = LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'L',
+                                             static_cast<lapack_int>(mrow), full_A.data(),
+                                             static_cast<lapack_int>(mmax));
 
             if (info != 0) {
                // Non-positive definite submatrix
@@ -451,7 +397,10 @@ for( iReg irow = 1; irow < nrows+1; irow++){
             } else {
                // Backward and forward substitution
                rhs_sav = rhs;
-               info = LAPACKE_dpotrs(LAPACK_COL_MAJOR,'L',mrow,1,full_A.data(),mmax,rhs.data(),mrow);
+               info = LAPACKE_dpotrs(LAPACK_COL_MAJOR, 'L',
+                                     static_cast<lapack_int>(mrow), 1, full_A.data(),
+                                     static_cast<lapack_int>(mmax), rhs.data(),
+                                     static_cast<lapack_int>(mrow));
             }
 
          }
@@ -502,10 +451,15 @@ for( iReg irow = 1; irow < nrows+1; irow++){
          bool nulrhs;
          gather_fullsys(nulrhs,irow_glo,mrow,irow_glo,nequ,nterm,mmax,iat,ja,IWN.data(),
                         coef_A,full_A.data(),rhs.data());
-         lapack_int info = LAPACKE_dpotrf(LAPACK_COL_MAJOR,'L',mrow,full_A.data(),mmax);
+         lapack_int info = LAPACKE_dpotrf(LAPACK_COL_MAJOR, 'L',
+                                          static_cast<lapack_int>(mrow), full_A.data(),
+                                          static_cast<lapack_int>(mmax));
          if (info == 0) {
             rhs_sav = rhs;
-            info = LAPACKE_dpotrs(LAPACK_COL_MAJOR,'L',mrow,1,full_A.data(),mmax,rhs.data(),mrow);
+            info = LAPACKE_dpotrs(LAPACK_COL_MAJOR, 'L',
+                                  static_cast<lapack_int>(mrow), 1, full_A.data(),
+                                  static_cast<lapack_int>(mmax), rhs.data(),
+                                  static_cast<lapack_int>(mrow));
             scal_fac = coef_A[ind-1] - cpt_ddot(mrow,rhs_sav.data(),rhs.data());
          }
       }

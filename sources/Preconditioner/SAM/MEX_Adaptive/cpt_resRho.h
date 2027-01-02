@@ -1,13 +1,7 @@
 #pragma once
 #include "precision.h"
 
-#if defined(_MSC_VER)
-    #define RESTRICT __restrict
-#elif defined(__GNUC__) || defined(__clang__)
-    #define RESTRICT __restrict__
-#else
-    #define RESTRICT
-#endif
+#include "precision.h"
 
 void cptRhoJ2_direct(const iReg JtildeSize,
                      double * RESTRICT scores,

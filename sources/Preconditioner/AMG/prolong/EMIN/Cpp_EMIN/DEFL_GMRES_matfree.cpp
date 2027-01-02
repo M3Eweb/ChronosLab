@@ -27,92 +27,68 @@
  * 1 ---> allocation error for global scratches
  *
 *****************************************************************************************/
-int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, const int nn,
-                       const int nn_C, const int nn_K, const int ntv, const int *perm,
-                       const int *iperm, const double *D_inv, const int *iat_A,
-                       const int *ja_A, const double *coef_A, const int *iat_patt,
-                       const int *ja_patt, const int *iat_Tpatt, const int *ja_Tpatt,
-                       const double *mat_Q, const double *vec_P0, const double *vec_f,
-                       const int itmax, const double energy_tol, int &iter, double *vec_DP,
+int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, const iReg nn,
+                       const iReg nn_C, const iExt nn_K, const iReg ntv, const iExt *perm,
+                       const iExt *iperm, const rExt *D_inv, const iExt *iat_A,
+                       const iReg *ja_A, const rExt *coef_A, const iExt *iat_patt,
+                       const iReg *ja_patt, const iExt *iat_Tpatt, const iReg *ja_Tpatt,
+                       const rExt *mat_Q, const rExt *vec_P0, const rExt *vec_f,
+                       const int itmax, const rExt energy_tol, int &iter, rExt *vec_DP,
                        bool verb){
 
-   // Init error code
    int ierr = 0;
+   rExt init_energy = 0.0;
 
-   // Variables for energy computation
-   double init_energy = 0.0;
-
-   // Allocate scratches
-   double *rhs = (double*) malloc( nn_K*sizeof(double) );
-   double *vscr = (double*) malloc( nn_K*sizeof(double) );
-   double *wscr = (double*) malloc( nn_K*sizeof(double) );
-   double *res = (double*) malloc( nn_K*sizeof(double) );
-   double *zvec = (double*) malloc( nn_K*sizeof(double) );
-   double *ridv = (double*) malloc( np*sizeof(double) );
-   double *v_ntv = (double*) malloc( (np*ntv)*sizeof(double) );
+   rExt *rhs = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *vscr = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *wscr = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *res = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *zvec = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *ridv = (rExt*) malloc(static_cast<std::size_t>(np) * sizeof(rExt));
+   rExt *v_ntv = (rExt*) malloc(static_cast<std::size_t>(np) * static_cast<std::size_t>(ntv) * sizeof(rExt));
    if (rhs == nullptr || vscr == nullptr || wscr == nullptr || res == nullptr ||
        zvec == nullptr || ridv == nullptr || v_ntv == nullptr) return ierr = 1;
-   int *WNALL = nullptr;
-   int *WNALLA = nullptr;
+   iReg *WNALL = nullptr;
+   iReg *WNALLA = nullptr;
    if (sol_type == SPMAT){
-      WNALL = (int*) malloc( (np*nn_C)*sizeof(int) );
+      std::size_t sz = static_cast<std::size_t>(np) * static_cast<std::size_t>(nn_C);
+      WNALL = (iReg*) malloc(sz * sizeof(iReg));
       if (WNALL == nullptr) return ierr = 1;
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < np*nn_C; i++) WNALL[i] = -1;
+      for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(sz); i++) WNALL[i] = -1;
    }
    if (prec_type == SGS){
-      WNALLA = (int*) malloc( (np*nn)*sizeof(int) );
+      std::size_t sz = static_cast<std::size_t>(np) * static_cast<std::size_t>(nn);
+      WNALLA = (iReg*) malloc(sz * sizeof(iReg));
       if (WNALLA == nullptr) { free(WNALL); return ierr = 1; }
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < np*nn; i++) WNALLA[i] = -1;
+      for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(sz); i++) WNALLA[i] = -1;
    }
 
-   // Init vec_DP to zero
    #pragma omp parallel for num_threads(np)
-   for (int i = 0; i < nn_K; i++)
-   {
-     vec_DP[i] = 0.0;
-   }
+   for (iExt i = 0; i < nn_K; i++) vec_DP[i] = 0.0;
 
-   // Compute rhs
    if (sol_type == MATFREE){
-      // 1 - Permute vec_P0 from row-major to col-major
       apply_perm(np,nn_K,iperm,vec_P0,vscr);
-      // 2 - Perform wscr <-- K*vscr
       mult_K_matfree(np,nn_C,iat_A,ja_A,coef_A,iat_Tpatt,ja_Tpatt,vscr,wscr);
-      // 3 - Subtract vec_f to wscr: wscr <-- wscr - vec_f
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < nn_K; i++){
-         wscr[i] -= vec_f[i];
-      }
-      // 4 - Permute wscr from col-major to row-major
+      for (iExt i = 0; i < nn_K; i++) wscr[i] -= vec_f[i];
       apply_perm(np,nn_K,perm,wscr,vscr);
    } else {
-      // 1 - No need for permutation
-      // 2 - Perform vscr <-- K*vec_P0
       KP_spmat(np,nn,iat_A,ja_A,coef_A,nn_C,iat_patt,ja_patt,vec_P0,vscr,WNALL);
-
-      // 3 - Subtract vec_f to vscr: vscr <-- vscr - vec_f
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < nn_K; i++){
-         vscr[i] -= vec_f[perm[i]];//CHECK
-      }
-      // 4 - No need for permutation
+      for (iExt i = 0; i < nn_K; i++) vscr[i] -= vec_f[perm[i]];
    }
-   // 5 - Multiply by Q: rhs <-- (I - Q*Q')*vscr
    Orth_Q(np,nn,ntv,iat_patt,mat_Q,vscr,v_ntv,rhs);
 
-   // Init residual
    #pragma omp parallel for num_threads(np)
-   for (int i = 0; i < nn_K; i++){
-      res[i] = rhs[i];
-   }
+   for (iExt i = 0; i < nn_K; i++) res[i] = rhs[i];
 
    // Restart size
    int const m = std::min(50, std::max(1, itmax));
 
    // Krylov basis: (m+1) vectors of size nn_K
-   double *V = (double*) malloc((m+1)*nn_K*sizeof(double));
+   double *V = (double*) malloc(static_cast<std::size_t>(m+1)*static_cast<std::size_t>(nn_K)*sizeof(double));
    
    // Hessenberg matrix: (m+1) x m
    double *H = (double*) malloc((m+1)*m*sizeof(double));
@@ -136,7 +112,7 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
    }
    
    // Access macros
-   #define VEC(j) (&V[(j)*nn_K])
+   #define VEC(j) (&V[static_cast<std::size_t>(j)*static_cast<std::size_t>(nn_K)])
    #define HESS(i,j) H[(j)*(m+1) + (i)]
 
    // Init GMRES
@@ -162,7 +138,7 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
    // v0 = r / ||r||
    if (beta > 0.0) {
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < nn_K; i++) {
+      for (iExt i = 0; i < nn_K; i++) {
          VEC(0)[i] = res[i] / beta;
       }
    }
@@ -184,7 +160,7 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
          if (prec_type == DIAG){
             const double* RESTRICT vj = VEC(j);
             #pragma omp parallel for num_threads(np)
-            for (int i = 0; i < nn_K; i++) {
+            for (iExt i = 0; i < nn_K; i++) {
                vscr[i] = D_inv[i]*vj[i];
             }
          } else if (prec_type == SGS){
@@ -214,7 +190,7 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
             HESS(i,j) = hij;
 
             #pragma omp parallel for num_threads(np)
-            for (int k = 0; k < nn_K; k++) {
+            for (iExt k = 0; k < nn_K; k++) {
                wscr[k] -= hij * VEC(i)[k];
             }
          }
@@ -225,12 +201,12 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
          // Happy breakdown guard
          if (hnext > 1e-15) {
             #pragma omp parallel for num_threads(np)
-            for (int k = 0; k < nn_K; k++) {
+            for (iExt k = 0; k < nn_K; k++) {
                VEC(j+1)[k] = wscr[k] / hnext;
             }
          } else {
             #pragma omp parallel for num_threads(np)
-            for (int k = 0; k < nn_K; k++) {
+            for (iExt k = 0; k < nn_K; k++) {
                VEC(j+1)[k] = 0.0;
             }
          }
@@ -298,7 +274,7 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
 
       // Update solution: vscr = sum_{j=0}^{inner_iter-1} y[j] * VEC(j)
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < nn_K; i++) {
+      for (iExt i = 0; i < nn_K; i++) {
          double sum = 0.0;
          for (int k = 0; k < inner_iter; k++) {
             sum += y[k] * VEC(k)[i];
@@ -306,10 +282,9 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
          vscr[i] = sum;
       }
 
-      // z = (I - Q Q^t) M^-1 vscr
       if (prec_type == DIAG){
          #pragma omp parallel for num_threads(np)
-         for (int i = 0; i < nn_K; i++) {
+         for (iExt i = 0; i < nn_K; i++) {
             wscr[i] = D_inv[i]*vscr[i];
          }
          std::swap(vscr, wscr);
@@ -323,14 +298,12 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
       Orth_Q(np,nn,ntv,iat_patt,mat_Q,vscr,v_ntv,wscr);
 
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < nn_K; i++) {
+      for (iExt i = 0; i < nn_K; i++) {
          vec_DP[i] += wscr[i];
       }
 
       if (exit_test) break;
 
-      // restart: recompute residual + beta
-      // Compute K * x
       if (sol_type == MATFREE){
          apply_perm(np,nn_K,iperm,vec_DP,vscr);
          mult_K_matfree(np,nn_C,iat_A,ja_A,coef_A,iat_Tpatt,ja_Tpatt,vscr,wscr);
@@ -339,12 +312,10 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
          KP_spmat(np,nn,iat_A,ja_A,coef_A,nn_C,iat_patt,ja_patt,vec_DP,vscr,WNALL);
       }
 
-      // Apply deflation: (I - Q Q^t)
       Orth_Q(np,nn,ntv,iat_patt,mat_Q,vscr,v_ntv,wscr);
 
-      // r = b - deflated(Kx)
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < nn_K; i++) {
+      for (iExt i = 0; i < nn_K; i++) {
          res[i] = rhs[i] - wscr[i];
       }
 
@@ -357,7 +328,7 @@ int DEFL_GMRES_matfree(const int np, const int prec_type, const int sol_type, co
       }
 
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < nn_K; i++) {
+      for (iExt i = 0; i < nn_K; i++) {
          VEC(0)[i] = res[i] / beta;
       }
 

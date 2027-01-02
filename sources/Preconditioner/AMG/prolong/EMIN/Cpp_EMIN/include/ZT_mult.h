@@ -1,3 +1,7 @@
-void ZT_mult(const int np, const int nblk, const int ntv, const int *pt_blk,
-             const int *pt_Z,  const int *pt_col_Z, const double *mat_Z,
-             const double *vec_in, double* vec_out);
+#pragma once
+
+#include "precision.h"
+
+void ZT_mult(const int np, const iReg nblk, const iReg ntv, const iExt *pt_blk,
+             const iExt *pt_Z, const iReg *pt_col_Z, const rExt *mat_Z,
+             const rExt *vec_in, rExt *vec_out);

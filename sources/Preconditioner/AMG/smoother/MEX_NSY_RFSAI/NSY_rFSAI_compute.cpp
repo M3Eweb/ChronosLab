@@ -1,186 +1,114 @@
-//----------------------------------------------------------------------------------------
-// NSY_rFSAI_compute.cpp
-// Modernized MEX gateway — MathWorks C++ MEX API (R2018a+)
-// Uses: mex.hpp + mexAdapter.hpp (matlab::data API)
-//
-// MATLAB signature:
-//   [iat_FL, ja_FL, coef_FL, iat_FU, ja_FU, coef_FU] = ...
-//       NSY_rFSAI_compute(nstep, step_size, epsilon, nn_A, iat_A, ja_A, coef_A, num_threads)
-//
-#if defined PRINT
-    static constexpr bool dump = true;
-#else
-    static constexpr bool dump = false;
-#endif
-
-#include <cstdint>
-#include <omp.h>
-#include "mex.hpp"
-#include "mexAdapter.hpp"
+#include "mex_cpp_utils.h"
 #include "Compute_nsy_rfsai.h"
 
-#include <cstdlib>   // free()
+#include <algorithm>
+#include <omp.h>
 #include <string>
 #include <vector>
-#include <algorithm> // std::copy
 
-//----------------------------------------------------------------------------------------
-// Convenience aliases
-//----------------------------------------------------------------------------------------
+#if defined(PRINT)
+static constexpr bool dump = true;
+#else
+static constexpr bool dump = false;
+#endif
+
 using namespace matlab::data;
 using matlab::mex::ArgumentList;
 
 //----------------------------------------------------------------------------------------
-// RAII guard for malloc-allocated pointers returned by the C kernel
-//----------------------------------------------------------------------------------------
-struct MallocGuard {
-    void *ptr = nullptr;
-    explicit MallocGuard(void *p) : ptr(p) {}
-    ~MallocGuard() { if (ptr) free(ptr); }
-    MallocGuard(const MallocGuard&)            = delete;
-    MallocGuard& operator=(const MallocGuard&) = delete;
-};
-
-//----------------------------------------------------------------------------------------
-// MexFunction — mandatory class name, discovered by mexAdapter.hpp
+// MathWorks C++ MEX API (R2018a+)
+// MATLAB signature:
+//   [iat_FL, ja_FL, coef_FL, iat_FU, ja_FU, coef_FU] =
+//       NSY_rFSAI_compute(nstep, step_size, epsilon, nn_A, iat_A, ja_A, coef_A, num_threads)
 //----------------------------------------------------------------------------------------
 class MexFunction : public matlab::mex::Function {
 
     ArrayFactory factory;
 
-    void mprint(const std::string& msg)
-    {
+    void mprint(const std::string &msg) {
         getEngine()->feval(u"fprintf", 0,
             std::vector<Array>{ factory.createCharArray(msg) });
     }
 
 public:
 
-    void operator()(ArgumentList outputs, ArgumentList inputs) override
-    {
+    void operator()(ArgumentList outputs, ArgumentList inputs) override {
         validateArguments(outputs, inputs);
 
         if (dump) mprint("*** NSY_rFSAI_compute (C++ MEX API) ***\n");
 
-        // -----------------------------------------------------------------------
-        // Read input
-        // -----------------------------------------------------------------------
-        if (dump) mprint("- Get input scalars\n");
+        const int  nstep       = static_cast<int> (TypedArray<double>(inputs[0])[0]);
+        const int  step_size   = static_cast<int> (TypedArray<double>(inputs[1])[0]);
+        const rExt epsilon     = static_cast<rExt>(TypedArray<double>(inputs[2])[0]);
+        const iReg nn_A        = static_cast<iReg>(TypedArray<double>(inputs[3])[0]);
+        const int  num_threads = std::max(1, static_cast<int>(TypedArray<double>(inputs[7])[0]));
 
-        const TypedArray<double> s0 = inputs[0];
-        const TypedArray<double> s1 = inputs[1];
-        const TypedArray<double> s2 = inputs[2];
-        const TypedArray<double> s3 = inputs[3];
-        const TypedArray<double> s7 = inputs[7];
+        const TypedArray<iExt> iat_A_arr  = inputs[4];
+        const TypedArray<iReg> ja_A_arr   = inputs[5];
+        const TypedArray<rExt> coef_A_arr = inputs[6];
 
-        const int    nstep     = static_cast<int>(s0[0]);
-        const int    step_size = static_cast<int>(s1[0]);
-        const double epsilon   = static_cast<double>(s2[0]);
-        const int    nn_A      = static_cast<int>(s3[0]);
-        const int num_threads = std::max(1,static_cast<int>(s7[0]));
+        const iExt *iat_A  = &(*iat_A_arr.begin());
+        const iReg *ja_A   = &(*ja_A_arr.begin());
+        const rExt *coef_A = &(*coef_A_arr.begin());
 
-        if (dump) {
-            mprint("- Threads configured: " + std::to_string(num_threads) + "\n");
-            mprint("- Get input arrays\n");
-        }
-
-        const TypedArray<int32_t> iat_A_arr  = inputs[4];
-        const TypedArray<int32_t> ja_A_arr   = inputs[5];
-        const TypedArray<double>  coef_A_arr = inputs[6];
-
-        const int32_t *iat_A  = &(*iat_A_arr.begin());
-        const int32_t *ja_A   = &(*ja_A_arr.begin());
-        const double  *coef_A = &(*coef_A_arr.begin());
-
-        // -----------------------------------------------------------------------
-        // Call the C++ computational kernel
-        // -----------------------------------------------------------------------
-        if (dump) mprint("- Compute FL and FU entries\n");
-
-        int32_t *iat_FL_raw  = nullptr, *ja_FL_raw   = nullptr;
-        int32_t *iat_FU_raw  = nullptr, *ja_FU_raw   = nullptr;
-        double  *coef_FL_raw = nullptr, *coef_FU_raw = nullptr;
+        iExt *iat_FL_raw  = nullptr, *iat_FU_raw  = nullptr;
+        iReg *ja_FL_raw   = nullptr, *ja_FU_raw   = nullptr;
+        rExt *coef_FL_raw = nullptr, *coef_FU_raw = nullptr;
 
         int ierr = Compute_nsy_rfsai(
-                       nstep, step_size, epsilon, nn_A,
-                       iat_A, ja_A, coef_A,
-                       iat_FL_raw, ja_FL_raw,  coef_FL_raw,
-                       iat_FU_raw, ja_FU_raw,  coef_FU_raw,
-                       num_threads);
+            nstep, step_size, epsilon, nn_A,
+            iat_A, ja_A, coef_A,
+            iat_FL_raw, ja_FL_raw, coef_FL_raw,
+            iat_FU_raw, ja_FU_raw, coef_FU_raw,
+            num_threads);
 
-        // Guard every kernel-allocated pointer immediately
-        MallocGuard g_iat_FL (iat_FL_raw);
-        MallocGuard g_ja_FL  (ja_FL_raw);
-        MallocGuard g_cFL    (coef_FL_raw);
-        MallocGuard g_iat_FU (iat_FU_raw);
-        MallocGuard g_ja_FU  (ja_FU_raw);
-        MallocGuard g_cFU    (coef_FU_raw);
+        MallocGuard g_iat_FL(iat_FL_raw);
+        MallocGuard g_ja_FL(ja_FL_raw);
+        MallocGuard g_cFL(coef_FL_raw);
+        MallocGuard g_iat_FU(iat_FU_raw);
+        MallocGuard g_ja_FU(ja_FU_raw);
+        MallocGuard g_cFU(coef_FU_raw);
 
-        if (ierr != 0)
+        if (ierr != 0) {
             throwError("NSY_rFSAI:computeError",
-                       "Compute_nsy_rfsai returned error code: " +
-                       std::to_string(ierr));
-
-        // Null-pointer check (catches kernel malloc failures before deref)
-        if (!iat_FL_raw || !ja_FL_raw  || !coef_FL_raw ||
-            !iat_FU_raw || !ja_FU_raw  || !coef_FU_raw)
+                       "Compute_nsy_rfsai returned error code: " + std::to_string(ierr));
+        }
+        if (!iat_FL_raw || !ja_FL_raw || !coef_FL_raw ||
+            !iat_FU_raw || !ja_FU_raw || !coef_FU_raw) {
             throwError("NSY_rFSAI:nullPointer",
                        "Kernel returned a null pointer - likely an allocation failure.");
+        }
 
-        // -----------------------------------------------------------------------
-        // Pack results into MATLAB TypedArray output objects
-        // -----------------------------------------------------------------------
-        if (dump) mprint("- Store FL and FU into output arrays\n");
-
-        const std::size_t n1    = static_cast<std::size_t>(nn_A + 1);
+        const std::size_t n1    = static_cast<std::size_t>(nn_A) + 1;
         const std::size_t nt_FL = static_cast<std::size_t>(iat_FL_raw[nn_A]);
         const std::size_t nt_FU = static_cast<std::size_t>(iat_FU_raw[nn_A]);
 
-        // --- iat_FL : int32, length nn_A+1, 0-based -> 1-based ----------------
-        TypedArray<int32_t> iat_FL_out = factory.createArray<int32_t>({1, n1});
+        TypedArray<iExt> iat_FL_out = factory.createArray<iExt>({1, n1});
         {
             auto it = iat_FL_out.begin();
-            for (int k = 0; k <= nn_A; ++k, ++it)
-                *it = iat_FL_raw[k] + 1;
+            for (std::size_t k = 0; k < n1; ++k, ++it) *it = iat_FL_raw[k] + 1;
         }
-
-        // --- ja_FL : int32, length nt_FL, 0-based -> 1-based ------------------
-        TypedArray<int32_t> ja_FL_out = factory.createArray<int32_t>({1, nt_FL});
+        TypedArray<iReg> ja_FL_out = factory.createArray<iReg>({1, nt_FL});
         {
             auto it = ja_FL_out.begin();
-            for (std::size_t k = 0; k < nt_FL; ++k, ++it)
-                *it = ja_FL_raw[k] + 1;
+            for (std::size_t k = 0; k < nt_FL; ++k, ++it) *it = ja_FL_raw[k] + 1;
         }
-
-        // --- coef_FL : double, length nt_FL -----------------------------------
         TypedArray<double> coef_FL_out = factory.createArray<double>({1, nt_FL});
         std::copy(coef_FL_raw, coef_FL_raw + nt_FL, coef_FL_out.begin());
 
-        // --- iat_FU : int32, length nn_A+1, 0-based -> 1-based ----------------
-        TypedArray<int32_t> iat_FU_out = factory.createArray<int32_t>({1, n1});
+        TypedArray<iExt> iat_FU_out = factory.createArray<iExt>({1, n1});
         {
             auto it = iat_FU_out.begin();
-            for (int k = 0; k <= nn_A; ++k, ++it)
-                *it = iat_FU_raw[k] + 1;
+            for (std::size_t k = 0; k < n1; ++k, ++it) *it = iat_FU_raw[k] + 1;
         }
-
-        // --- ja_FU : int32, length nt_FU, 0-based -> 1-based ------------------
-        TypedArray<int32_t> ja_FU_out = factory.createArray<int32_t>({1, nt_FU});
+        TypedArray<iReg> ja_FU_out = factory.createArray<iReg>({1, nt_FU});
         {
             auto it = ja_FU_out.begin();
-            for (std::size_t k = 0; k < nt_FU; ++k, ++it)
-                *it = ja_FU_raw[k] + 1;
+            for (std::size_t k = 0; k < nt_FU; ++k, ++it) *it = ja_FU_raw[k] + 1;
         }
-
-        // --- coef_FU : double, length nt_FU -----------------------------------
         TypedArray<double> coef_FU_out = factory.createArray<double>({1, nt_FU});
         std::copy(coef_FU_raw, coef_FU_raw + nt_FU, coef_FU_out.begin());
 
-        // MallocGuards destruct here — all six free() calls fire automatically
-
-        // -----------------------------------------------------------------------
-        // Hand ownership of output arrays to MATLAB
-        // -----------------------------------------------------------------------
         outputs[0] = std::move(iat_FL_out);
         outputs[1] = std::move(ja_FL_out);
         outputs[2] = std::move(coef_FL_out);
@@ -193,46 +121,39 @@ public:
 
 private:
 
-    void validateArguments(ArgumentList& outputs, ArgumentList& inputs)
-    {
-        if (inputs.size() != 8)
+    void validateArguments(ArgumentList &outputs, ArgumentList &inputs) {
+        if (inputs.size() != 8) {
             throwError("NSY_rFSAI:badInputCount",
-                       "Expected 8 input arguments, got " +
-                       std::to_string(inputs.size()) + ".");
-
-        if (outputs.size() != 6)
+                       "Expected 8 input arguments, got " + std::to_string(inputs.size()) + ".");
+        }
+        if (outputs.size() != 6) {
             throwError("NSY_rFSAI:badOutputCount",
-                       "Expected 6 output arguments, got " +
-                       std::to_string(outputs.size()) + ".");
+                       "Expected 6 output arguments, got " + std::to_string(outputs.size()) + ".");
+        }
 
-        // Inputs 0–3: real double scalars
-        for (std::size_t i = 0; i < 4; ++i)
+        for (std::size_t i : {0u, 1u, 2u, 3u, 7u}) {
             if (inputs[i].getType() != ArrayType::DOUBLE ||
-                inputs[i].getNumberOfElements() != 1)
+                inputs[i].getNumberOfElements() != 1) {
                 throwError("NSY_rFSAI:badScalar",
                            "Input argument " + std::to_string(i + 1) +
                            " must be a real double scalar.");
-
-        // Inputs 4–5: int32 arrays
-        for (std::size_t i = 4; i <= 5; ++i)
-            if (inputs[i].getType() != ArrayType::INT32)
-                throwError("NSY_rFSAI:badArray",
-                           "Input argument " + std::to_string(i + 1) +
-                           " must be an int32 array.");
-
-        // Input 6: double array
-        if (inputs[6].getType() != ArrayType::DOUBLE)
+            }
+        }
+        if (inputs[4].getType() != mexArrayType<iExt>()) {
+            throwError("NSY_rFSAI:badArray",
+                       std::string("Input argument 5 (iat_A) must be an ") + mexTypeName<iExt>() + " array.");
+        }
+        if (inputs[5].getType() != mexArrayType<iReg>()) {
+            throwError("NSY_rFSAI:badArray",
+                       std::string("Input argument 6 (ja_A) must be an ") + mexTypeName<iReg>() + " array.");
+        }
+        if (inputs[6].getType() != ArrayType::DOUBLE) {
             throwError("NSY_rFSAI:badArray",
                        "Input argument 7 must be a double array.");
-
-        if (inputs[7].getType() != ArrayType::DOUBLE ||
-            inputs[7].getNumberOfElements() != 1)
-            throwError("NSY_rFSAI:badScalar",
-                  "Input argument 8 must be a real double scalar.");
+        }
     }
 
-    void throwError(const std::string& id, const std::string& msg)
-    {
+    void throwError(const std::string &id, const std::string &msg) {
         getEngine()->feval(u"error", 0,
             std::vector<Array>{
                 factory.createCharArray(id),
@@ -240,5 +161,3 @@ private:
             });
     }
 };
-
-//----------------------------------------------------------------------------------------

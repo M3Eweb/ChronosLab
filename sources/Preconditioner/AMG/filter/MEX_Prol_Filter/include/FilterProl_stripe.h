@@ -1,25 +1,12 @@
-/**
- * @file FilterProl_stripe.h
- * @brief This header is used to filter a stripe of the prolongation operator. 
- * @date May 2020
- * @version 1.0
- * @author Carlo Janna
- * @author Giovanni Isotton
- * @par License
- *      This program is intended for private use only and can not be distributed
- *      elsewhere without authors' consent.
- */
-
 #pragma once
 
+#include <algorithm>
 #include "lapacke.h"
-#include <algorithm> // tu use: max,min
-
+#include "precision.h"
 #include "abs_norm.h"
-#include "ir_heapsort.h"
-#include "abs_ri_heapsort.h"
+#include "heapsort.hpp"
 
-int FilterProl_stripe(const double perc, const double tol, const int firstrow,
-                      const int nrows, const int nn_P, int *iat_P, int *ja_P,
-                      double *coef_P, const int ntv, const double *const *TV,
-                      int &nt_PF_loc, int *&iat_PF, int *&ja_PF, double *&coef_PF);
+int FilterProl_stripe(const rExt perc, const rExt tol, const iReg firstrow,
+                      const iReg nrows, const iReg nn_P, iExt *iat_P, iReg *ja_P,
+                      rExt *coef_P, const iReg ntv, const rExt *const *TV,
+                      iExt &nt_PF_loc, iExt *&iat_PF, iReg *&ja_PF, rExt *&coef_PF);

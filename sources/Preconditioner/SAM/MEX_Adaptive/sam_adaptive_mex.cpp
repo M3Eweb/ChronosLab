@@ -26,9 +26,9 @@ void validate_square_sparse_real_double(const mxArray* mat, const char* name, mw
                           name, static_cast<unsigned long long>(m),
                           static_cast<unsigned long long>(n));
     }
-    if (n > static_cast<mwSize>(INT_MAX)) {
+    if (n > static_cast<mwSize>(IREG_MAX)) {
         mexErrMsgIdAndTxt("sam_adaptive_mex:tooLarge",
-                          "%s dimension exceeds 32-bit index limit.", name);
+                          "%s dimension exceeds iReg index limit.", name);
     }
     out_n = n;
 }

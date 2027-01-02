@@ -1,5 +1,9 @@
-int FilterComp(const int nthreads, const double tau, const int nn_A,
-               int *iat_A, int *ja_A, double *coef_A, const int nt_patt,
-               const int *iat_patt, const int *ja_patt, const int ntv,
-               const double *const *TV, int &nt_AC, int *&iat_AC,
-               int *&ja_AC, double *&coef_AC);
+#pragma once
+
+#include "precision.h"
+
+int FilterComp(const int nthreads, const rExt tau, const iReg nn_A,
+               iExt *iat_A, iReg *ja_A, rExt *coef_A, const iExt nt_patt,
+               const iExt *iat_patt, const iReg *ja_patt, const iReg ntv,
+               const rExt *const *TV, iExt &nt_AC, iExt *&iat_AC,
+               iReg *&ja_AC, rExt *&coef_AC);

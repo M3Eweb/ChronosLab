@@ -1,2 +1,7 @@
-void find_bad_FS( const int n_FS, const int* const ja_FS,  const int* const WI, 
-                  const int * const iat_A, const int * const ja_A, int &n_bad_FS, int * const ind_bad_FS);
+#pragma once
+
+#include "precision.h"
+
+void find_bad_FS(const iReg n_FS, const iReg *const ja_FS, const iReg *const WI,
+                 const iExt *const iat_A, const iReg *const ja_A,
+                 iReg &n_bad_FS, iReg *const ind_bad_FS);

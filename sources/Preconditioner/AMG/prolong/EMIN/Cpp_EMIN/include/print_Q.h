@@ -1,2 +1,7 @@
-void print_Q(FILE *ofile, const int nblk, const int ntv,
-            const int *pt_blk, const double *mat_Q);
+#pragma once
+
+#include <cstdio>
+#include "precision.h"
+
+void print_Q(FILE *ofile, const iReg nblk, const iReg ntv,
+             const iExt *pt_blk, const rExt *mat_Q);

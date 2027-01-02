@@ -1,6 +1,6 @@
-#include <stdlib.h>
-#include <omp.h>
 #include <algorithm>
+#include <cstdlib>
+#include <omp.h>
 
 #include "count_rowterms.h"
 #include "mkiat_Tloc.h"
@@ -8,103 +8,81 @@
 #include "mvjcol.h"
 #include "Transp_Patt.h"
 
-//----------------------------------------------------------------------------------------
+int Transp_Patt(const int nthreads, const iReg nrows, const iReg ncols, const iExt nterm,
+                const iExt *RESTRICT iat, const iReg *RESTRICT ja,
+                iExt *RESTRICT iat_T, iReg *RESTRICT ja_T, iExt *RESTRICT perm,
+                iExt *RESTRICT iperm) {
+    int ierr = 0;
 
-// Transpose the pattern of a csr matrix and creates permutation (perm) and inverse
-// permutation (iperm) to map entries from original to transposed pattern and viceversa.
-int Transp_Patt(const int nthreads, const int nrows, const int ncols, const int nterm,
-                const int* RESTRICT iat, const int* RESTRICT ja,
-                int* RESTRICT iat_T, int* RESTRICT ja_T, int* RESTRICT perm,
-                int* RESTRICT iperm){
+    const int eff_threads = std::max(1, std::min<int>(nthreads, static_cast<int>(std::min(nrows, ncols))));
 
-   // Init error code
-   int ierr = 0;
+    std::size_t size_buff = static_cast<std::size_t>(eff_threads + 1) * static_cast<std::size_t>(ncols);
+    iExt *WI1_buff = static_cast<iExt*>(std::malloc(size_buff * sizeof(iExt)));
+    iExt **WI1 = static_cast<iExt**>(std::malloc(static_cast<std::size_t>(eff_threads + 1) * sizeof(iExt*)));
+    iExt *WI2 = static_cast<iExt*>(std::malloc(static_cast<std::size_t>(eff_threads) * sizeof(iExt)));
+    if (!WI1_buff || !WI1 || !WI2) {
+        std::free(WI1_buff);
+        std::free(WI1);
+        std::free(WI2);
+        return 1;
+    }
+    for (int i = 0; i < eff_threads + 1; ++i) {
+        WI1[i] = WI1_buff + static_cast<std::size_t>(i) * static_cast<std::size_t>(ncols);
+    }
 
-   // Clamp number of threads to avoid zero-row partitions when ncols < nthreads or nrows < nthreads
-   int const eff_threads = std::max(1, std::min(nthreads, std::min(nrows, ncols)));
+    #pragma omp parallel num_threads(eff_threads)
+    {
+        int mythid = omp_get_thread_num();
+        iReg bsize = nrows / eff_threads;
+        iReg resto = nrows % eff_threads;
+        iReg firstrow, nrowsth;
+        if (mythid <= resto) {
+            nrowsth = bsize + 1;
+            firstrow = mythid * nrowsth;
+            if (mythid == resto) nrowsth--;
+        } else {
+            nrowsth = bsize;
+            firstrow = mythid * bsize + resto;
+        }
+        iReg lastrow = firstrow + nrowsth;
 
-   // Allocate scratches
-   int size_buff = (eff_threads+1) * ncols;
-   int *WI1_buff = (int*) malloc( size_buff*sizeof(int) );
-   if (WI1_buff == nullptr) ierr = 1;
-   int **WI1 = (int**) malloc( (eff_threads+1)*sizeof(int*) );
-   if (WI1 == nullptr) ierr = 1;
-   int *WI2 = (int*) malloc( eff_threads*sizeof(int) );
-   if (WI2 == nullptr) ierr = 1;
-   if (ierr != 0) return ierr;
-   int j = 0;
-   for ( int i = 0; i < eff_threads+1; i++){
-      WI1[i] = &(WI1_buff[j]);
-      j += ncols;
-   }
+        iExt istart1 = iat[firstrow];
+        iExt nnzth = iat[lastrow] - istart1;
+        if (nnzth > 0) {
+            count_rowterms(ncols, nnzth, &ja[istart1], WI1[mythid + 1]);
+        } else {
+            for (iReg i = 0; i < ncols; ++i) WI1[mythid + 1][i] = 0;
+        }
+        #pragma omp barrier
 
-   // Counts the number of non-zeroes assigned to each processor in each MatT row
-   #pragma omp parallel num_threads(eff_threads)
-   {
-      // Get thread ID and row partition
-      int mythid = omp_get_thread_num();
-      int bsize = nrows/eff_threads;
-      int resto = nrows%eff_threads;
-      int firstrow, nrowsth, lastrow;
-      if (mythid <= resto) {
-         nrowsth = bsize+1;
-         firstrow = mythid*nrowsth;
-         if (mythid == resto) nrowsth--;
-      } else {
-         nrowsth = bsize;
-         firstrow = mythid*bsize + resto;
-      }
-      lastrow = firstrow + nrowsth;
+        bsize = ncols / eff_threads;
+        resto = ncols % eff_threads;
+        iReg firstrow_T, nrowsth_T;
+        if (mythid <= resto) {
+            nrowsth_T = bsize + 1;
+            firstrow_T = mythid * nrowsth_T;
+            if (mythid == resto) nrowsth_T--;
+        } else {
+            nrowsth_T = bsize;
+            firstrow_T = mythid * bsize + resto;
+        }
 
-      // Count
-      int istart1 = iat[firstrow];
-      int nnzth = iat[lastrow] - istart1;
-      if (nnzth > 0) {
-         count_rowterms(ncols,nnzth,&ja[istart1],WI1[mythid+1]);
-      } else {
-         for ( int i = 0; i < ncols; i++ ) {
-            WI1[mythid+1][i] = 0;
-         }
-      }
-      #pragma omp barrier
+        mkiat_Tloc(nrowsth_T, eff_threads, firstrow_T, WI1, &iat_T[firstrow_T], WI2[mythid]);
+        #pragma omp barrier
 
-      // Retrieve column partition
-      bsize = ncols/eff_threads;
-      resto = ncols%eff_threads;
-      int firstrow_T, nrowsth_T;
-      if (mythid <= resto) {
-         nrowsth_T = bsize+1;
-         firstrow_T = mythid*nrowsth_T;
-         if (mythid == resto) nrowsth_T--;
-      } else {
-         nrowsth_T = bsize;
-         firstrow_T = mythid*bsize + resto;
-      }
+        mkiat_Tglo(mythid, nrowsth_T, eff_threads, firstrow_T, WI1, WI2, &iat_T[firstrow_T]);
+        #pragma omp barrier
 
-      // Each processor compute its part of iat_T
-      mkiat_Tloc(nrowsth_T,eff_threads,firstrow_T,WI1,&iat_T[firstrow_T],WI2[mythid]);
-      #pragma omp barrier
+        mvjcol(firstrow, nrowsth, &iat[firstrow], ja, ja_T, WI1[mythid], perm);
+        #pragma omp barrier
 
-      // Update iat_T and WI1 pointers
-      mkiat_Tglo(mythid,nrowsth_T,eff_threads,firstrow_T,WI1,WI2,&iat_T[firstrow_T]);
-      #pragma omp barrier
+        #pragma omp for
+        for (iExt i = 0; i < nterm; ++i) iperm[perm[i]] = i;
+    }
 
-      // Transpose column indices
-      mvjcol(firstrow,nrowsth,&iat[firstrow],ja,ja_T,WI1[mythid],perm);
+    std::free(WI1_buff);
+    std::free(WI1);
+    std::free(WI2);
 
-      // Create inverse permutation
-      #pragma omp barrier
-
-      #pragma omp for
-      for (int i = 0; i < nterm; i++) iperm[perm[i]] = i;
-
-   } // End parallel region
-
-   // Free scratches
-   free(WI1_buff);
-   free(WI1);
-   free(WI2);
-
-   return ierr;
-
+    return ierr;
 }

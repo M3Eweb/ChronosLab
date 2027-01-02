@@ -12,11 +12,12 @@
 
 #define RCOND 1.e-12
 
-int FilterComp_stripe(const double tau, const int shift, const int nrows,
-                      const int nrows_A, int* iat_A, int* ja_A, double* coef_A,
-                      const int nt_patt, const int* iat_patt, const int* ja_patt,
-                      const int ntv, const double *const *TV, int &nt_AC_loc,
-                      int *&iat_out, int *&ja_out, double *&coef_out){
+int FilterComp_stripe(const rExt tau, const iReg shift, const iReg nrows,
+                      const iReg nrows_A, iExt *iat_A, iReg *ja_A, rExt *coef_A,
+                      const iExt nt_patt, const iExt *iat_patt, const iReg *ja_patt,
+                      const iReg ntv, const rExt *const *TV, iExt &nt_AC_loc,
+                      iExt *&iat_out, iReg *&ja_out, rExt *&coef_out){
+   (void)nrows_A;
    ////////////////////////////
    std::ofstream ofile;
    if (DEBUG){
@@ -30,12 +31,12 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
    ////////////////////////////
 
    // Count the maximal number of entries per row
-   int mmax = 0;
-   int iend_A = iat_A[0];
-   for (int irow = 0; irow < nrows; irow++){
-      int istart_A = iend_A;
+   iReg mmax = 0;
+   iExt iend_A = iat_A[0];
+   for (iReg irow = 0; irow < nrows; irow++){
+      iExt istart_A = iend_A;
       iend_A = iat_A[irow+1];
-      mmax = std::max(mmax,iend_A-istart_A);
+      mmax = std::max(mmax, static_cast<iReg>(iend_A - istart_A));
    }
 
    // Set-up the length of the pattern
@@ -49,9 +50,9 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
    ////////////////////////////
 
    // Query workspace for dgelsy
-   lapack_int *dummy_int;
-   double *dummy_double;
-   int optimal_lwork;
+   lapack_int *dummy_int = nullptr;
+   double *dummy_double = nullptr;
+   lapack_int optimal_lwork;
    lapack_int rank_out;
    double db_lwork;
    double rcond = RCOND;
@@ -62,7 +63,7 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
                  static_cast<lapack_int>(std::max(ntv,mmax)),dummy_int,rcond,&rank_out,
                  &db_lwork,-1);
    if (ierr_lapack != 0) return 2;
-   optimal_lwork = static_cast<int>(db_lwork);
+   optimal_lwork = static_cast<lapack_int>(db_lwork);
    ///////////////////////////////////////
    if (DEBUG){
    ofile << "mmax " << mmax << std::endl;
@@ -78,19 +79,19 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
    if (JPVT == nullptr || full_SYS == nullptr || lapack_WORK == nullptr) return 1;
 
    // Init pointer of the output matrix
-   int ind_out = 0;
+   iExt ind_out = 0;
    iat_out[0] = 0;
 
    // Loop over rows
    iend_A = iat_A[0];
-   for (int irow = 0; irow < nrows; irow++){
+   for (iReg irow = 0; irow < nrows; irow++){
 
-      int istart_A = iend_A;
+      iExt istart_A = iend_A;
       iend_A = iat_A[irow+1];
-      int nt = iend_A - istart_A;
+      iReg nt = static_cast<iReg>(iend_A - istart_A);
       // Compute the threshold for row filtering
       double threshold = 0.0;
-      for (int i = istart_A; i < iend_A; i++) threshold += abs(coef_A[i]);
+      for (iExt i = istart_A; i < iend_A; i++) threshold += std::fabs(coef_A[i]);
       threshold *= tau / 2.0;
       ///////////////////////////////////////
       if (DEBUG){
@@ -115,8 +116,8 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
       ///////////////////////////////////////
       
       // Count how many entries to remove
-      int k_remove = -1;
-      int ind_diag = -1;
+      iReg k_remove = -1;
+      iExt ind_diag = -1;
       double trash = 0.0;
       while (trash < threshold){
          k_remove++;
@@ -124,7 +125,7 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
             // Save the position of the diagonal entry
             ind_diag = istart_A+k_remove;
          } else {
-            trash += abs(coef_A[istart_A+k_remove]);
+            trash += std::fabs(coef_A[istart_A+k_remove]);
          }
          //////////////////////////////////
          //ofile << "TRASH" << k_remove << " " << trash << std::endl;
@@ -148,9 +149,9 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
       if (patt_min){
          // Sort by increasing column index
          ir_heapsort(&(ja_A[istart_A]),&(coef_A[istart_A]),k_remove);
-         for (int i = iat_patt[irow]; i < iat_patt[irow+1]; i++){
-            int jcol = ja_patt[i];
-            int pos = bin_search<int,int>(jcol,k_remove,&(ja_A[istart_A]));
+         for (iExt i = iat_patt[irow]; i < iat_patt[irow+1]; i++){
+            iReg jcol = ja_patt[i];
+            iReg pos = bin_search<iReg,iReg>(jcol,k_remove,&(ja_A[istart_A]));
             /////////////////////////////////////////////
             if (DEBUG){
             ofile << "CERCO "<< jcol << "IN:" << std::endl;
@@ -170,7 +171,7 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
       }
 
       // Sort entries in increasing column index order
-      int k_retain = nt - k_remove;
+      iReg k_retain = nt - k_remove;
       ir_heapsort(&(ja_A[istart_A+k_remove]),&(coef_A[istart_A+k_remove]),k_retain);
       ///////////////////////////////////////
       if (DEBUG){
@@ -185,26 +186,21 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
       ///////////////////////////////////////
 
       // Create the rhs
-      for (int i = 0; i < ntv; i++) coef_out[ind_out+i] = 0.0;
-      for (int i = 0; i < k_remove; i++){
-         int jcol = ja_A[istart_A+i];
+      for (iReg i = 0; i < ntv; i++) coef_out[ind_out+i] = 0.0;
+      for (iReg i = 0; i < k_remove; i++){
+         iReg jcol = ja_A[istart_A+i];
          double fac = coef_A[istart_A+i];
-         ///////////////////////////////////
-         //ofile << "FAC: " << fac << " JCOL " << jcol << std::endl;
-         //for (int i = 0; i < ntv; i++) ofile << TV[jcol][i] << " ";
-         //ofile << std::endl;
-         ///////////////////////////////////
-         for (int i = 0; i < ntv; i++) coef_out[ind_out+i] += fac*TV[jcol][i];
+         for (iReg j = 0; j < ntv; j++) coef_out[ind_out+j] += fac*TV[jcol][j];
       }
 
       // Create the dense overdetermined system
       double *pt_SYS = full_SYS;
-      for (int i = 0; i < k_retain; i++){
-         int jcol = ja_A[istart_A+k_remove+i];
+      for (iReg i = 0; i < k_retain; i++){
+         iReg jcol = ja_A[istart_A+k_remove+i];
          if (jcol == irow+shift){
-            for (int i = 0; i < ntv; i++) pt_SYS[i] = 0.0;
+            for (iReg j = 0; j < ntv; j++) pt_SYS[j] = 0.0;
          } else {
-            for (int i = 0; i < ntv; i++) pt_SYS[i] = TV[jcol][i];
+            for (iReg j = 0; j < ntv; j++) pt_SYS[j] = TV[jcol][j];
          }
          pt_SYS += ntv;
       }
@@ -226,13 +222,15 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
       ///////////////////////////////////////
 
       // Solve the overdetermined system
-      for (int i = 0; i < k_retain; i++) JPVT[i] = 0;
+      for (iReg i = 0; i < k_retain; i++) JPVT[i] = 0;
       ierr_lapack = LAPACKE_dgelsy_work(LAPACK_COL_MAJOR,static_cast<lapack_int>(ntv),
                     static_cast<lapack_int>(k_retain),1,full_SYS,
                     static_cast<lapack_int>(ntv),&(coef_out[ind_out]),
                     static_cast<lapack_int>(std::max(k_retain,ntv)),JPVT,rcond,
                     &rank_out,lapack_WORK,optimal_lwork);
-      ofile << "ierr_lapack " << ierr_lapack << "rank_out " << rank_out<< std::endl;
+      if (DEBUG) {
+         ofile << "ierr_lapack " << ierr_lapack << "rank_out " << rank_out<< std::endl;
+      }
       if (ierr_lapack != 0) return 2;
       ////////////////////////////////////////////
       if (DEBUG){
@@ -243,7 +241,7 @@ int FilterComp_stripe(const double tau, const int shift, const int nrows,
       ////////////////////////////////////////////
 
       // Store this row
-      for (int i = 0; i < k_retain; i++){
+      for (iReg i = 0; i < k_retain; i++){
          ja_out[ind_out+i] = ja_A[istart_A+k_remove+i];
          coef_out[ind_out+i] += coef_A[istart_A+k_remove+i];
          ///////////////////////////////////////////////

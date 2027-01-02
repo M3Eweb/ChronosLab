@@ -66,28 +66,25 @@
  *
  *****************************************************************************************/
 
-int EMIN_matfree(const int np, const int itmax, const double en_tol, const double condmax,
-                 const int prec_type, const int sol_type, const int nn, const int nn_C,
-                 const int ntv, const int nt_patt, const int *fcnode, const bool SPDflag,
-                 const int *iat_A, const int *ja_A, const double *coef_A, const int *iat_Pin,
-                 const int *ja_Pin, const double *coef_Pin, const int *iat_patt,
-                 const int *ja_patt, const double *const *TV, int *&iat_Pout, int *&ja_Pout,
-                 double *&coef_Pout, double *info, bool verb)
-{
+#include "EMIN_matfree.h"
 
-   // Init error code
+int EMIN_matfree(const int np, const int itmax, const rExt en_tol, const rExt condmax,
+                 const int prec_type, const int sol_type, const iReg nn, const iReg nn_C,
+                 const iReg ntv, const iExt nt_patt, const iReg *fcnode, const bool SPDflag,
+                 const iExt *iat_A, const iReg *ja_A, const rExt *coef_A, const iExt *iat_Pin,
+                 const iReg *ja_Pin, const rExt *coef_Pin, const iExt *iat_patt,
+                 const iReg *ja_patt, const rExt *const *TV, iExt *&iat_Pout, iReg *&ja_Pout,
+                 rExt *&coef_Pout, double *info, bool verb)
+{
    int ierr = 0;
 
-   // --- Local variables for timing -----------------------------------------------------
    std::chrono::time_point<std::chrono::system_clock> start, end;
    std::chrono::duration<double> elaps_sec;
 
-   // ------ Transpose the pattern ----------------------------------------------------
-
-   int *iat_Tpatt = (int*) malloc( (nn_C+1)*sizeof(int) );
-   int *ja_Tpatt  = (int*) malloc( nt_patt*sizeof(int) );
-   int *perm  = (int*) malloc( nt_patt*sizeof(int) );
-   int *iperm  = (int*) malloc( nt_patt*sizeof(int) );
+   iExt *iat_Tpatt = (iExt*) malloc( (static_cast<std::size_t>(nn_C)+1)*sizeof(iExt) );
+   iReg *ja_Tpatt  = (iReg*) malloc( static_cast<std::size_t>(nt_patt)*sizeof(iReg) );
+   iExt *perm      = (iExt*) malloc( static_cast<std::size_t>(nt_patt)*sizeof(iExt) );
+   iExt *iperm     = (iExt*) malloc( static_cast<std::size_t>(nt_patt)*sizeof(iExt) );
    if (iat_Tpatt == nullptr || ja_Tpatt == nullptr || perm == nullptr ||
        iperm == nullptr)
       return ierr = 1;
@@ -95,9 +92,7 @@ int EMIN_matfree(const int np, const int itmax, const double en_tol, const doubl
                       iperm);
    if (ierr != 0) return ierr = 1;
 
-   // ----- Compute the preconditioner ---------------------------------------------------
-
-   int nnz_J = 0;
+   iExt nnz_J = 0;
    double *D_inv = nullptr;
    double time_prec_K = 0.0;
    if (prec_type == DIAG){
@@ -150,33 +145,32 @@ int EMIN_matfree(const int np, const int itmax, const double en_tol, const doubl
    }
    ierr = gather_B_QR(np,condmax,nn,nn_C,ntv,fcnode,iat_patt,ja_patt,TV,mat_Q,coef_P0);
    if (ierr != 0) return ierr = 4;
-   int nnz_Q = ntv*iat_patt[nn];
+   iExt nnz_Q = static_cast<iExt>(ntv)*iat_patt[nn];
 
-   int nrows_Q = iat_patt[nn];
-   vec_f = (double*) malloc( nrows_Q*sizeof(double) );
-   int *c2glo = (int*) malloc( nn_C*sizeof(int) );
+   iExt nrows_Q = iat_patt[nn];
+   vec_f = (rExt*) malloc( static_cast<std::size_t>(nrows_Q)*sizeof(rExt) );
+   iReg *c2glo = (iReg*) malloc( static_cast<std::size_t>(nn_C)*sizeof(iReg) );
    if (vec_f == nullptr || c2glo == nullptr) return ierr = 1;
-    // Create mapping from coarse node numbering to global (original) numbering
    #pragma omp parallel for num_threads(np)
-   for (int i = 0; i < nn; i++){
-      int k = fcnode[i];
+   for (iReg i = 0; i < nn; i++){
+      iReg k = fcnode[i];
       if (k >= 0) c2glo[k] = i;
    }
 
-   int *iat_At = nullptr;
-   int *ja_At = nullptr;
-   double *coef_At = nullptr;
+   iExt *iat_At = nullptr;
+   iReg *ja_At = nullptr;
+   rExt *coef_At = nullptr;
    if (!SPDflag) {
-      int const nnz_A = iat_A[nn];
-      iat_At = (int*) malloc((nn + 1) * sizeof(int));
-      ja_At  = (int*) malloc(nnz_A * sizeof(int));
-      int *perm_A  = (int*) malloc(nnz_A * sizeof(int));
-      int *iperm_A = (int*) malloc(nnz_A * sizeof(int));
-      coef_At = (double*) malloc(nnz_A * sizeof(double));
+      iExt const nnz_A = iat_A[nn];
+      iat_At = (iExt*) malloc((static_cast<std::size_t>(nn) + 1) * sizeof(iExt));
+      ja_At  = (iReg*) malloc(static_cast<std::size_t>(nnz_A) * sizeof(iReg));
+      iExt *perm_A  = (iExt*) malloc(static_cast<std::size_t>(nnz_A) * sizeof(iExt));
+      iExt *iperm_A = (iExt*) malloc(static_cast<std::size_t>(nnz_A) * sizeof(iExt));
+      coef_At = (rExt*) malloc(static_cast<std::size_t>(nnz_A) * sizeof(rExt));
       if (iat_At && ja_At && perm_A && iperm_A && coef_At) {
          Transp_Patt(np, nn, nn, nnz_A, iat_A, ja_A, iat_At, ja_At, perm_A, iperm_A);
          #pragma omp parallel for num_threads(np)
-         for (int i = 0; i < nnz_A; i++) {
+         for (iExt i = 0; i < nnz_A; i++) {
             coef_At[perm_A[i]] = coef_A[i];
          }
       }
@@ -184,19 +178,19 @@ int EMIN_matfree(const int np, const int itmax, const double en_tol, const doubl
       free(iperm_A);
    }
 
-   int const *src_iat_A  = (!SPDflag && iat_At) ? iat_At : iat_A;
-   int const *src_ja_A   = (!SPDflag && ja_At)  ? ja_At  : ja_A;
-   double const *src_coef_A = (!SPDflag && coef_At) ? coef_At : coef_A;
+   iExt const *src_iat_A  = (!SPDflag && iat_At) ? iat_At : iat_A;
+   iReg const *src_ja_A   = (!SPDflag && ja_At)  ? ja_At  : ja_A;
+   rExt const *src_coef_A = (!SPDflag && coef_At) ? coef_At : coef_A;
 
-   // Gather vec_f
    #pragma omp parallel for num_threads(np)
-   for (int icol = 0; icol < nn_C; icol++){
-       int istart = iat_Tpatt[icol];
-       int iend = iat_Tpatt[icol+1];
-       int irow = c2glo[icol];
-       int istart_A = src_iat_A[irow];
-       int iend_A = src_iat_A[irow+1];
-       gather_f(iend-istart,&(ja_Tpatt[istart]),iend_A-istart_A,&(src_ja_A[istart_A]),
+   for (iReg icol = 0; icol < nn_C; icol++){
+       iExt istart = iat_Tpatt[icol];
+       iExt iend = iat_Tpatt[icol+1];
+       iReg irow = c2glo[icol];
+       iExt istart_A = src_iat_A[irow];
+       iExt iend_A = src_iat_A[irow+1];
+       gather_f(static_cast<iReg>(iend-istart),&(ja_Tpatt[istart]),
+                static_cast<iReg>(iend_A-istart_A),&(src_ja_A[istart_A]),
                 &(src_coef_A[istart_A]),&(vec_f[istart]));
    }
 

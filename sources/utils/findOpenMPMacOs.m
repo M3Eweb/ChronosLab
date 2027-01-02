@@ -61,14 +61,25 @@ function [omp_inc, omp_lib] = findOpenMPMacOs(silent)
             omp_inc = ['-I' matlab_inc];
             used_type = 'MATLAB internal OpenMP (shared)';
         else
-            % Fallback for omp.h only: check Homebrew
+            % Check Apple Silicon and Intel Homebrew prefixes for omp.h
             brew_prefix = '';
-            if isfolder('/opt/homebrew/opt/libomp')
-                brew_prefix = '/opt/homebrew/opt/libomp';
-            else
-                [status, cmdout] = system('/opt/homebrew/bin/brew --prefix libomp');
-                if status == 0
-                    brew_prefix = strtrim(cmdout);
+            brew_candidates = {'/opt/homebrew/opt/libomp', '/usr/local/opt/libomp'};
+            for b = 1:numel(brew_candidates)
+                if isfolder(brew_candidates{b})
+                    brew_prefix = brew_candidates{b};
+                    break;
+                end
+            end
+            if isempty(brew_prefix)
+                brew_bins = {'/opt/homebrew/bin/brew', '/usr/local/bin/brew'};
+                for b = 1:numel(brew_bins)
+                    if isfile(brew_bins{b})
+                        [status, cmdout] = system([brew_bins{b} ' --prefix libomp']);
+                        if status == 0
+                            brew_prefix = strtrim(cmdout);
+                            break;
+                        end
+                    end
                 end
             end
             if ~isempty(brew_prefix) && isfile(fullfile(brew_prefix, 'include', 'omp.h'))
@@ -84,14 +95,27 @@ function [omp_inc, omp_lib] = findOpenMPMacOs(silent)
     % -----------------------------------------------------------------
     if isempty(omp_lib) || isempty(omp_inc)
         brew_prefix = '';
-        if isfolder('/opt/homebrew/opt/libomp')
-            brew_prefix = '/opt/homebrew/opt/libomp';
-        else
-            [status, cmdout] = system('/opt/homebrew/bin/brew --prefix libomp');
-            if status ~= 0
-                error('OpenMP not found in MATLAB and Homebrew libomp is unavailable.');
+        brew_candidates = {'/opt/homebrew/opt/libomp', '/usr/local/opt/libomp'};
+        for b = 1:numel(brew_candidates)
+            if isfolder(brew_candidates{b})
+                brew_prefix = brew_candidates{b};
+                break;
             end
-            brew_prefix = strtrim(cmdout);
+        end
+        if isempty(brew_prefix)
+            brew_bins = {'/opt/homebrew/bin/brew', '/usr/local/bin/brew'};
+            for b = 1:numel(brew_bins)
+                if isfile(brew_bins{b})
+                    [status, cmdout] = system([brew_bins{b} ' --prefix libomp']);
+                    if status == 0
+                        brew_prefix = strtrim(cmdout);
+                        break;
+                    end
+                end
+            end
+        end
+        if isempty(brew_prefix)
+            error('OpenMP not found in MATLAB and Homebrew libomp is unavailable.');
         end
 
         brew_static = fullfile(brew_prefix, 'lib', 'libomp.a');

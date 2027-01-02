@@ -1,9 +1,12 @@
-#include <vector>
+#pragma once
 
-int ONELP_ProlStripe_EXTI(const int firstrow, const int lastrow, const int nn_loc,
-                          const int nn_A, const int nt_A,
-                          const int *const iat_A, const int *const ja_A,
-                          const double *const coef_A, const int *const coef_S,
-                          const int *const fcnodes,
-                          int &nn_P, int &nt_P, int *iat_P,
-                          std::vector<int> &ja_P, std::vector<double> &coef_P);
+#include <vector>
+#include "precision.h"
+
+int ONELP_ProlStripe_EXTI(const iReg firstrow, const iReg lastrow, const iReg nn_loc,
+                          const iReg nn_A, const iExt nt_A,
+                          const iExt *const iat_A, const iReg *const ja_A,
+                          const rExt *const coef_A, const iReg *const coef_S,
+                          const iReg *const fcnodes,
+                          iReg &nn_P, iExt &nt_P, iExt *iat_P,
+                          std::vector<iReg> &ja_P, std::vector<rExt> &coef_P);

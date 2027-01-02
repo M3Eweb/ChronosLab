@@ -1,211 +1,70 @@
-//----------------------------------------------------------------------------------------
-// cpt_Prolongation_HybridClas.cpp
-// Modernized MEX gateway — MathWorks C++ MEX API (R2018a+)
-// Uses: mex.hpp + mexAdapter.hpp (matlab::data API)
-//
-// MATLAB signature:
-//   [nt_I, iat_I, ja_I, coef_I] =
-//       cpt_Prolongation_HybridClas(level, np, vecstart, nn_A, nt_A,
-//                                   iat_A, ja_A, coef_A, coef_S,
-//                                   fcnodes, nn_I, nc_I)
-//
-//----------------------------------------------------------------------------------------
-
-#include <cstdint>
-#include "mex.hpp"
-#include "mexAdapter.hpp"
+#include "mex_csc_csr.h"
 #include "HybridClas_prolongation.h"
-
-#include <cstdlib>    // free()
-#include <string>
+#include <algorithm>
+#include <cstdlib>
 #include <vector>
-#include <algorithm>  // std::copy
 
-//----------------------------------------------------------------------------------------
-// Convenience aliases
-//----------------------------------------------------------------------------------------
-using namespace matlab::data;
-using matlab::mex::ArgumentList;
-
-struct MallocGuard {
+namespace {
+struct FreeGuard {
     void *ptr = nullptr;
-    explicit MallocGuard(void *p) : ptr(p) {}
-    ~MallocGuard() { if (ptr) free(ptr); }
-    MallocGuard(const MallocGuard&)            = delete;
-    MallocGuard& operator=(const MallocGuard&) = delete;
+    explicit FreeGuard(void *p) : ptr(p) {}
+    ~FreeGuard() { std::free(ptr); }
+    FreeGuard(const FreeGuard&) = delete;
+    FreeGuard& operator=(const FreeGuard&) = delete;
 };
+} // namespace
 
-//----------------------------------------------------------------------------------------
-// Computational wrapper — logic unchanged from original
-//----------------------------------------------------------------------------------------
-static int cpt_Prolongation_HybridClas(const int level, const int nthreads,
-                                       const int *const vecstart,
-                                       const int nn_A, const int nt_A,
-                                       const int *const iat_A, const int *const ja_A,
-                                       const double *const coef_A,
-                                       const int *const coef_S,
-                                       const int *const fcnodes,
-                                       const int nr_I, const int nc_I,
-                                       int &nt_I, int *&iat_I,
-                                       int *&ja_I, double *&coef_I)
+// mat_I = cpt_Prolongation_HybridClas(level, np, A, S_patt, fcnodes, nn_I, nc_I)
+void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
-    return HybridClas_prolongation(level, nthreads, vecstart,
-                                   nn_A, nt_A, iat_A, ja_A, coef_A, coef_S,
-                                   fcnodes, nr_I, nc_I,
-                                   nt_I, iat_I, ja_I, coef_I);
+    if (nrhs != 7 || nlhs != 1) {
+        mexErrMsgIdAndTxt("HybridClas_Prol:badArgCount", "Expected 7 inputs and 1 output.");
+    }
+
+    const int level = static_cast<int>(mxGetScalar(prhs[0]));
+    const int np    = std::max(1, static_cast<int>(mxGetScalar(prhs[1])));
+    const mxArray *A      = prhs[2];
+    const mxArray *S_patt = prhs[3];
+    const iReg nn_I = static_cast<iReg>(mxGetScalar(prhs[5]));
+    const iReg nc_I = static_cast<iReg>(mxGetScalar(prhs[6]));
+
+    std::vector<iExt> iat_A;
+    std::vector<iReg> ja_A;
+    std::vector<rExt> coef_A;
+    std::vector<iReg> coef_S;
+    chronos_mex::cscPairToCsr(A, S_patt, np, iat_A, ja_A, coef_A, coef_S);
+
+    const iReg nn_A = static_cast<iReg>(mxGetM(A));
+    const iExt nt_A = iat_A[static_cast<std::size_t>(nn_A)];
+    if (static_cast<iReg>(mxGetNumberOfElements(prhs[4])) != nn_A) {
+        mexErrMsgIdAndTxt("HybridClas_Prol:dimMismatch", "fcnodes length must match size(A,1).");
+    }
+    const iReg *fcnodes = mexGetCheckedInts<iReg>(prhs[4], "HybridClas_Prol:badType", "fcnodes");
+
+    std::vector<iReg> vecstart(static_cast<std::size_t>(np) + 1, 0);
+    const iReg bsize = nn_A / np;
+    const iReg resto = nn_A % np;
+    for (int i = 1; i <= resto; ++i) vecstart[i] = vecstart[i - 1] + bsize + 1;
+    for (int i = resto + 1; i <= np; ++i) vecstart[i] = vecstart[i - 1] + bsize;
+
+    iExt  nt_I   = 0;
+    iExt *iat_I  = nullptr;
+    iReg *ja_I   = nullptr;
+    rExt *coef_I = nullptr;
+
+    const int ierr = HybridClas_prolongation(
+        level, np, vecstart.data(), nn_A, nt_A,
+        iat_A.data(), ja_A.data(), coef_A.data(), coef_S.data(),
+        fcnodes, nn_I, nc_I, nt_I, iat_I, ja_I, coef_I);
+
+    FreeGuard g_iat(iat_I);
+    FreeGuard g_ja(ja_I);
+    FreeGuard g_coef(coef_I);
+
+    if (ierr != 0 || !iat_I || !ja_I || !coef_I) {
+        mexErrMsgIdAndTxt("HybridClas_Prol:computeError",
+                          "HybridClas_prolongation failed with error %d.", ierr);
+    }
+
+    plhs[0] = chronos_mex::csrToMxSparse(nn_I, nc_I, iat_I, ja_I, coef_I, np);
 }
-
-//----------------------------------------------------------------------------------------
-// MexFunction
-//----------------------------------------------------------------------------------------
-class MexFunction : public matlab::mex::Function {
-
-    ArrayFactory factory;
-
-public:
-
-    void operator()(ArgumentList outputs, ArgumentList inputs) override
-    {
-        validateArguments(outputs, inputs);
-
-        // -----------------------------------------------------------------------
-        // Read input scalars
-        // -----------------------------------------------------------------------
-        const int level = static_cast<int>(TypedArray<double>(inputs[ 0])[0]);
-        const int np    = static_cast<int>(TypedArray<double>(inputs[ 1])[0]);
-        const int nn_A  = static_cast<int>(TypedArray<double>(inputs[ 3])[0]);
-        const int nt_A  = static_cast<int>(TypedArray<double>(inputs[ 4])[0]);
-        const int nn_I  = static_cast<int>(TypedArray<double>(inputs[10])[0]);
-        const int nc_I  = static_cast<int>(TypedArray<double>(inputs[11])[0]);
-
-        const TypedArray<int32_t> vecstart_arr = inputs[ 2];
-        const TypedArray<int32_t> iat_A_arr    = inputs[ 5];
-        const TypedArray<int32_t> ja_A_arr     = inputs[ 6];
-        const TypedArray<double>  coef_A_arr   = inputs[ 7];
-        const TypedArray<int32_t> coef_S_arr   = inputs[ 8];
-        const TypedArray<int32_t> fcnodes_arr  = inputs[ 9];
-
-        std::vector<int32_t> vecstart_vec(vecstart_arr.begin(), vecstart_arr.end());
-        std::vector<int32_t> iat_A_vec   (iat_A_arr.begin(),    iat_A_arr.end());
-        std::vector<int32_t> ja_A_vec    (ja_A_arr.begin(),     ja_A_arr.end());
-        std::vector<double>  coef_A_vec  (coef_A_arr.begin(),   coef_A_arr.end());
-        std::vector<int32_t> coef_S_vec  (coef_S_arr.begin(),   coef_S_arr.end());
-        std::vector<int32_t> fcnodes_vec (fcnodes_arr.begin(),  fcnodes_arr.end());
-
-        // -----------------------------------------------------------------------
-        // Call the computational wrapper
-        // -----------------------------------------------------------------------
-        int     nt_I       = 0;
-        int    *iat_I_raw  = nullptr;
-        int    *ja_I_raw   = nullptr;
-        double *coef_I_raw = nullptr;
-
-        int ierr = cpt_Prolongation_HybridClas(
-                       level, np,
-                       vecstart_vec.data(),
-                       nn_A, nt_A,
-                       iat_A_vec.data(),  ja_A_vec.data(),  coef_A_vec.data(),
-                       coef_S_vec.data(), fcnodes_vec.data(),
-                       nn_I, nc_I,
-                       nt_I, iat_I_raw, ja_I_raw, coef_I_raw);
-
-        MallocGuard g_iat (iat_I_raw);
-        MallocGuard g_ja  (ja_I_raw);
-        MallocGuard g_coef(coef_I_raw);
-
-        if (!iat_I_raw || !ja_I_raw || !coef_I_raw)
-            throwError("HybridClas_Prol:nullPointer",
-                       "Kernel returned a null pointer — likely an allocation failure.");
-
-        if (ierr != 0)
-            throwError("HybridClas_Prol:computeError",
-                       "cpt_Prolongation_HybridClas returned error code: " +
-                       std::to_string(ierr));
-
-        // -----------------------------------------------------------------------
-        // Pack results into MATLAB output arrays.
-        // -----------------------------------------------------------------------
-        const std::size_t sz_iat = static_cast<std::size_t>(nn_I + 1);
-        const std::size_t sz_nt  = static_cast<std::size_t>(nt_I);
-
-        // --- nt_I : scalar double ---------------------------------------------
-        TypedArray<double> out_nt_I =
-            factory.createScalar<double>(static_cast<double>(nt_I));
-
-        // --- iat_I : double, length nn_I+1, 0-based → 1-based ----------------
-        TypedArray<double> out_iat_I = factory.createArray<double>({sz_iat, 1});
-        {
-            auto it = out_iat_I.begin();
-            for (int i = 0; i <= nn_I; ++i, ++it)
-                *it = static_cast<double>(iat_I_raw[i] + 1);
-        }
-
-        // --- ja_I : double, length nt_I, 0-based → 1-based -------------------
-        TypedArray<double> out_ja_I = factory.createArray<double>({sz_nt, 1});
-        {
-            auto it = out_ja_I.begin();
-            for (std::size_t i = 0; i < sz_nt; ++i, ++it)
-                *it = static_cast<double>(ja_I_raw[i] + 1);
-        }
-
-        // --- coef_I : double, length nt_I -------------------------------------
-        TypedArray<double> out_coef_I = factory.createArray<double>({sz_nt, 1});
-        std::copy(coef_I_raw, coef_I_raw + sz_nt, out_coef_I.begin());
-
-        // MallocGuards destruct here — iat_I, ja_I, coef_I freed automatically [NEW-2]
-
-        // -----------------------------------------------------------------------
-        // Return outputs to MATLAB
-        // -----------------------------------------------------------------------
-        outputs[0] = std::move(out_nt_I);
-        outputs[1] = std::move(out_iat_I);
-        outputs[2] = std::move(out_ja_I);
-        outputs[3] = std::move(out_coef_I);
-    }
-
-private:
-
-    void validateArguments(ArgumentList& outputs, ArgumentList& inputs)
-    {
-        if (inputs.size() != 12)
-            throwError("HybridClas_Prol:badInputCount",
-                       "Expected 12 input arguments, got " +
-                       std::to_string(inputs.size()) + ".");
-
-        if (outputs.size() != 4)
-            throwError("HybridClas_Prol:badOutputCount",
-                       "Expected 4 output arguments, got " +
-                       std::to_string(outputs.size()) + ".");
-
-        // Scalar double inputs: level(0), np(1), nn_A(3), nt_A(4), nn_I(10), nc_I(11)
-        for (std::size_t i : {0u, 1u, 3u, 4u, 10u, 11u})
-            if (inputs[i].getType() != ArrayType::DOUBLE ||
-                inputs[i].getNumberOfElements() != 1)
-                throwError("HybridClas_Prol:badScalar",
-                           "Input argument " + std::to_string(i + 1) +
-                           " must be a real double scalar.");
-
-        // int32 array inputs: vecstart(2), iat_A(5), ja_A(6), coef_S(8), fcnodes(9)
-        for (std::size_t i : {2u, 5u, 6u, 8u, 9u})
-            if (inputs[i].getType() != ArrayType::INT32)
-                throwError("HybridClas_Prol:badArray",
-                           "Input argument " + std::to_string(i + 1) +
-                           " must be an int32 array.");
-
-        // double array input: coef_A(7)
-        if (inputs[7].getType() != ArrayType::DOUBLE)
-            throwError("HybridClas_Prol:badArray",
-                       "Input argument 8 (coef_A) must be a double array.");
-    }
-
-    void throwError(const std::string& id, const std::string& msg)
-    {
-        getEngine()->feval(u"error", 0,
-            std::vector<Array>{
-                factory.createCharArray(id),
-                factory.createCharArray(msg)
-            });
-    }
-};
-
-//----------------------------------------------------------------------------------------

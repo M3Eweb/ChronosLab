@@ -1,4 +1,16 @@
-mex -O -R2018a NSY_rFSAI_compute.cpp Compute_nsy_rfsai.cpp KapGrad_NSY.cpp SymmetrizePattern.cpp...
-    compress_nsy_fsai.cpp cpt_nsy_rfsai.cpp extract_diag.cpp gather_fullsys.cpp...
-    heapsort.cpp merge_row_patt.cpp ri_sortsplit_nsy.cpp transpose.cpp DEBUG.cpp wrCSRmat.cpp...
-    CXXFLAGS="-std=c++17 -fopenmp -fPIC" LDFLAGS="-fopenmp -z noexecstack" -lmwblas -lmwlapack
+function compile(opts)
+    thisDir = fileparts(mfilename('fullpath'));
+    root = thisDir;
+    while ~isempty(root) && ~isfile(fullfile(root, 'compileAll.m'))
+        parent = fileparts(root);
+        if strcmp(parent, root)
+            error('Could not locate ChronosLab root (compileAll.m not found).');
+        end
+        root = parent;
+    end
+    addpath(fullfile(root, 'sources', 'utils'));
+    if nargin < 1
+        opts = struct();
+    end
+    compileMexModule(thisDir, opts);
+end

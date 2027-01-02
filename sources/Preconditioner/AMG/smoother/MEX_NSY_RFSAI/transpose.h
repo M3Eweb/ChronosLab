@@ -1,5 +1,8 @@
 #pragma once
 
-int transpose(const int nrows, const int ncols, const int *const iat, const int *const ja,
-              const double *const coef, int *&iat_T, int *&ja_T, double *&coef_T,
+#include "precision.h"
+
+int transpose(const iReg nrows, const iReg ncols, const iExt *const iat,
+              const iReg *const ja, const rExt *const coef,
+              iExt *&iat_T, iReg *&ja_T, rExt *&coef_T,
               const int num_threads);

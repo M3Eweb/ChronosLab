@@ -16,9 +16,9 @@
 #include <iostream>
 #include <stdexcept>
 
-#define kB 1024L
-#define MB 1024L*kB
-#define GB 1024L*MB
+#define kB 1024LL
+#define MB (1024LL*kB)
+#define GB (1024LL*MB)
 
 #define INFO_SZ 6
 

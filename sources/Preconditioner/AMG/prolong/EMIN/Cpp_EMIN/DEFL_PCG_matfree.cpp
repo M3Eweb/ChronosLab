@@ -24,14 +24,16 @@
  * 1 ---> allocation error for global scratches
  *
 *****************************************************************************************/
-int DEFL_PCG_matfree(const int np, const int prec_type, const int sol_type, const int nn,
-                     const int nn_C, const int nn_K, const int ntv, const int *perm,
-                     const int *iperm, const double *D_inv, const int *iat_A,
-                     const int *ja_A, const double *coef_A, const double Tr_A,
-                     const int *iat_patt, const int *ja_patt, const int *iat_Tpatt,
-                     const int *ja_Tpatt, const double *mat_Q, const double *vec_P0,
-                     const double *vec_f, const int itmax, const double energy_tol,
-                     int &iter, double *vec_DP,bool verb){
+#include "DEFL_PCG_matfree.h"
+
+int DEFL_PCG_matfree(const int np, const int prec_type, const int sol_type, const iReg nn,
+                     const iReg nn_C, const iExt nn_K, const iReg ntv, const iExt *perm,
+                     const iExt *iperm, const rExt *D_inv, const iExt *iat_A,
+                     const iReg *ja_A, const rExt *coef_A, const rExt Tr_A,
+                     const iExt *iat_patt, const iReg *ja_patt, const iExt *iat_Tpatt,
+                     const iReg *ja_Tpatt, const rExt *mat_Q, const rExt *vec_P0,
+                     const rExt *vec_f, const int itmax, const rExt energy_tol,
+                     int &iter, rExt *vec_DP, bool verb){
 
    // Init error code
    int ierr = 0;
@@ -41,33 +43,33 @@ int DEFL_PCG_matfree(const int np, const int prec_type, const int sol_type, cons
    double DE = 0, DEk, DE0;
 
    // Allocate scratches
-   double *rhs = (double*) malloc( nn_K*sizeof(double) );
-   double *vscr = (double*) malloc( nn_K*sizeof(double) );
-   double *wscr = (double*) malloc( nn_K*sizeof(double) );
-   double *res = (double*) malloc( nn_K*sizeof(double) );
-   double *zvec = (double*) malloc( nn_K*sizeof(double) );
-   double *pvec = (double*) malloc( nn_K*sizeof(double) );
-   double *QKpvec = (double*) malloc( nn_K*sizeof(double) );
-   double *ridv = (double*) malloc( np*sizeof(double) );
-   double *v_ntv = (double*) malloc( (np*ntv)*sizeof(double) );
-   //double *tvec = (double*) malloc( nn_K*sizeof(double) );
+   rExt *rhs = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *vscr = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *wscr = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *res = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *zvec = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *pvec = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *QKpvec = (rExt*) malloc(static_cast<std::size_t>(nn_K) * sizeof(rExt));
+   rExt *ridv = (rExt*) malloc(static_cast<std::size_t>(np) * sizeof(rExt));
+   rExt *v_ntv = (rExt*) malloc(static_cast<std::size_t>(np) * static_cast<std::size_t>(ntv) * sizeof(rExt));
    if (rhs == nullptr || vscr == nullptr || wscr == nullptr || res == nullptr ||
        zvec == nullptr || pvec == nullptr || QKpvec == nullptr ||
        ridv == nullptr || v_ntv == nullptr) return ierr = 1;
-       //ridv == nullptr || v_ntv == nullptr || tvec == nullptr) return ierr = 1;
-   int *WNALL = nullptr;
-   int *WNALLA = nullptr;
+   iReg *WNALL = nullptr;
+   iReg *WNALLA = nullptr;
    if (sol_type == SPMAT){
-      WNALL = (int*) malloc( (np*nn_C)*sizeof(int) );
+      std::size_t sz = static_cast<std::size_t>(np) * static_cast<std::size_t>(nn_C);
+      WNALL = (iReg*) malloc(sz * sizeof(iReg));
       if (WNALL == nullptr) return ierr = 1;
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < np*nn_C; i++) WNALL[i] = -1;
+      for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(sz); i++) WNALL[i] = -1;
    }
    if (prec_type == SGS){
-      WNALLA = (int*) malloc( (np*nn)*sizeof(int) );
+      std::size_t sz = static_cast<std::size_t>(np) * static_cast<std::size_t>(nn);
+      WNALLA = (iReg*) malloc(sz * sizeof(iReg));
       if (WNALLA == nullptr) { free(WNALL); return ierr = 1; }
       #pragma omp parallel for num_threads(np)
-      for (int i = 0; i < np*nn; i++) WNALLA[i] = -1;
+      for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(sz); i++) WNALLA[i] = -1;
    }
 
    // Init vec_DP to zero

@@ -1,11 +1,10 @@
-#ifndef CPT_NSY_RFSAI_H
-#define CPT_NSY_RFSAI_H
+#pragma once
 
-int cpt_nsy_rfsai(const int nstep, const int step_size, const double eps,
-                  const int nn_A, const int nt_A, const double *diag_A,
-                  const int *iat_A, const int *ja_A, const double *coef_A,
-                  const double *coef_AT, int *&iat_FL, int *&ja_FL,
-                  double *&coef_FL, double *&coef_FUT,
+#include "precision.h"
+
+int cpt_nsy_rfsai(const int nstep, const int step_size, const rExt eps,
+                  const iReg nn_A, const iExt nt_A, const rExt *diag_A,
+                  const iExt *iat_A, const iReg *ja_A, const rExt *coef_A,
+                  const rExt *coef_AT, iExt *&iat_FL, iReg *&ja_FL,
+                  rExt *&coef_FL, rExt *&coef_FUT,
                   const int num_threads = 1);
-
-#endif

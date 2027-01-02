@@ -78,13 +78,14 @@ nn        = nn;
 nn_C      = nn_C;
 ntv       = ntv;
 nt_patt   = nt_patt;
-fcnode    = int32(fcnode);
-iat_A     = int32(iat_A) - 1;
-ja_A      = int32(ja_A) - 1;
-iat_Pin   = int32(iat_Pin) - 1;
-ja_Pin    = int32(ja_Pin) - 1;
-iat_patt  = int32(iat_patt) - 1;
-ja_patt   = int32(ja_patt) - 1;
+p         = chronos_precision();
+fcnode    = cast(fcnode, p.iReg);
+iat_A     = cast(iat_A, p.iExt) - 1;
+ja_A      = cast(ja_A, p.iReg) - 1;
+iat_Pin   = cast(iat_Pin, p.iExt) - 1;
+ja_Pin    = cast(ja_Pin, p.iReg) - 1;
+iat_patt  = cast(iat_patt, p.iExt) - 1;
+ja_patt   = cast(ja_patt, p.iReg) - 1;
 
 % Bool to double
 verb      = double(verb);

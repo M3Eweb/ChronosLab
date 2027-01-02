@@ -1,37 +1,27 @@
-
 #include "mkiat_Tglo.h"
 
-//----------------------------------------------------------------------------------------
+void mkiat_Tglo(const int myid, const iReg nrows, const int nthreads,
+                const iReg firstrow, iExt **RESTRICT WI,
+                const iExt *RESTRICT nnz, iExt *RESTRICT iat_T) {
+    iExt ntprec = 0;
+    for (int i = 0; i < myid; ++i) {
+        ntprec += nnz[i];
+    }
 
-// Computes the global iat_T and update WI pointers.
-void mkiat_Tglo (const int myid, const int nrows, const int nthreads,
-                 const int firstrow, int** RESTRICT WI,
-                 const int* RESTRICT  nnz, int* RESTRICT iat_T){
+    for (iReg i = 0; i < nrows; ++i) {
+        iat_T[i] += ntprec;
+    }
 
-   // Compute the number of non-zeros belonging to previous threads
-   int ntprec = 0;
-   for ( int i = 0; i < myid; i++ ){
-      ntprec += nnz[i];
-   }
+    if (myid + 1 == nthreads) {
+        iat_T[nrows] = ntprec + nnz[myid];
+    }
 
-   // Update iat_T
-   for ( int i = 0; i < nrows; i++ ){
-      iat_T[i] += ntprec;
-   }
-
-   // Account for (nrows+1)-th component for last threads
-   if ( myid + 1 == nthreads ) {
-      iat_T[nrows] = ntprec + nnz[myid];
-   }
-
-   // Update WI1
-   for ( int i = firstrow; i < firstrow+nrows; i++ ){
-      WI[0][i] = iat_T[i-firstrow];
-   }
-   for ( int j = 1; j < nthreads; j++ ){
-      for ( int i = firstrow; i < firstrow+nrows; i++ ){
-         WI[j][i] +=  WI[j-1][i];
-      }
-   }
-
+    for (iReg i = firstrow; i < firstrow + nrows; ++i) {
+        WI[0][i] = iat_T[i - firstrow];
+    }
+    for (int j = 1; j < nthreads; ++j) {
+        for (iReg i = firstrow; i < firstrow + nrows; ++i) {
+            WI[j][i] += WI[j - 1][i];
+        }
+    }
 }

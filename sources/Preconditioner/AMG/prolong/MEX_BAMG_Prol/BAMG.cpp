@@ -13,7 +13,7 @@
 #include "add_new_neighs.h"
 #include "inl_blas1.h"
 #include "maxVol.h"
-#include "heapsort.h"
+#include "heapsort.hpp"
 #include "Reduce_IntSet.h"
 
 int BAMG(const BAMG_params &params, const iReg nthreads, iReg nn_L, iReg nn_C,

@@ -1,8 +1,7 @@
 #include "omp.h"
 
-typedef int iReg;
-typedef int iExt;
-typedef double rExt;
+#include "precision.h"
+#include "KP_spmat.h"
 
 #define ZERO 0.0
 

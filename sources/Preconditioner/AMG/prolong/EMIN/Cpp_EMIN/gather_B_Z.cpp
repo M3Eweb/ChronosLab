@@ -1,291 +1,222 @@
-#include <stdlib.h>
-#include <omp.h>
-#include <string.h>
-#include "emin_blas.h"     // to use: DGEMV
-//////////////////////////////////
-#include <iostream>
-#include <stdio.h>
-//////////////////////////////////
-#include "gather_f.h"
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <vector>
+#include <omp.h>
+#include "emin_blas.h"
+#include "gather_B_Z.h"
+#include "gather_f.h"
 
-/*****************************************************************************************
- *
- * This function gathers from the prolongation pattern (given by rows) and the test vector
- * array TV, the block diagonal matrix B that is used to enforce the constraint. B is
- * immediately factorized with QR and only Q is returned.
- *
- * Error code:
- *
- * 0 ---> successful run
- * 1 ---> allocation error for global scratches
- * 2 ---> allocation error for private scratches
- * 3 ---> allocation error for the final output
- * 4 ---> lapack error
- *
-*****************************************************************************************/
-int gather_B_Z(const int np, const int nn, const int nn_C, const int ntv,
-               const int *fcnode, const int *iat_patt, const int *ja_patt,
-               const int *iat_Tpatt, const int *ja_Tpatt,
-               const int *iat_A, const int *ja_A, const double *coef_A,
-               const double *const *TV, int *&pt_Z, int *&pt_col_Z, double *&mat_Z,
-               double *&vec_f, double *coef_P0){
-//@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-// g E tau POSSONO ESSERE DEI VETTORI LOCALI DI DIMENSIONE NTV CHE POI VENGONO CANCELLATI
-//@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+int gather_B_Z(const int np, const iReg nn, const iReg nn_C, const iReg ntv,
+               const iReg *fcnode, const iExt *iat_patt, const iReg *ja_patt,
+               const iExt *iat_Tpatt, const iReg *ja_Tpatt,
+               const iExt *iat_A, const iReg *ja_A, const rExt *coef_A,
+               const rExt *const *TV, iExt *&pt_Z, iReg *&pt_col_Z, rExt *&mat_Z,
+               rExt *&vec_f, rExt *coef_P0) {
+    int ierr = 0;
 
-   // Init error code
-   int ierr = 0;
+    std::vector<iExt> THpart_vec(static_cast<std::size_t>(np) + 1);
+    std::vector<iReg> THcol_vec(static_cast<std::size_t>(np) + 1);
+    iExt *pt_THpart = THpart_vec.data();
+    iReg *pt_THcol  = THcol_vec.data();
 
-   // Pointer to the part of Z entries belonging to each thread
-   std::vector<int> THpart_vec(np+1);
-   int *pt_THpart = THpart_vec.data();
-   // Pointer to the part of Z columns belonging to each thread
-   std::vector<int> THcol_vec(np+1);
-   int *pt_THcol = THcol_vec.data();
-
-   // Compute the number of entries in Z and max block size
-   int nrmax_blk = 0;
-   #pragma omp parallel num_threads(np)
-   {
-      // Get thread ID and column partition
-      int mythid = omp_get_thread_num();
-      int bsize = nn/np;
-      int resto = nn%np;
-      int firstcol, ncolth, lastcol;
-      if (mythid <= resto) {
-         ncolth = bsize+1;
-         firstcol = mythid*ncolth;
-         if (mythid == resto) ncolth--;
-      } else {
-         ncolth = bsize;
-         firstcol = mythid*bsize + resto;
-      }
-      lastcol = firstcol + ncolth;
-      int nt = 0;
-      int nc = 0;
-      int local_max = 0;
-      int iend = iat_patt[firstcol];
-      for (int i = firstcol; i < lastcol; i++){
-         int istart = iend;
-         iend = iat_patt[i+1];
-         int len = iend - istart;
-         int lenc = len-ntv;
-         if ( lenc > 0 ){
-            nc += lenc;
-            nt += len*lenc;
-         }
-         local_max = std::max(local_max, len);
-      }
-      #pragma omp critical
-      {
-         nrmax_blk = std::max(nrmax_blk, local_max);
-      }
-      pt_THpart[mythid+1] = nt;
-      pt_THcol[mythid+1] = nc;
-   }
-   // Reduce pt_THpart and pt_THcol
-   pt_THpart[0] = 0;
-   for (int ip = 0; ip < np; ip++) pt_THpart[ip+1] += pt_THpart[ip];
-   pt_THcol[0] = 0;
-   for (int ip = 0; ip < np; ip++) pt_THcol[ip+1] += pt_THcol[ip];
-
-   // Allocate Z and vec_f
-   int nrows_Z = iat_patt[nn];
-   int ncols_Z = pt_THcol[np];
-   int nterm_Z = pt_THpart[np];
-   pt_Z = (int*) malloc( (nn+1)*sizeof(int) );
-   pt_col_Z = (int*) malloc( (nn+1)*sizeof(int) );
-   mat_Z = (double*) malloc( nterm_Z*sizeof(double) );
-   vec_f = (double*) malloc( nrows_Z*sizeof(double) );
-   if (mat_Z == nullptr || pt_Z == nullptr || pt_col_Z == nullptr ||
-       vec_f == nullptr) return ierr = 3;
-
-   // Allocate shared scratches
-   int *c2glo = (int*) malloc( nn_C*sizeof(int) );
-   double *vec_g = (double*) malloc( nrows_Z*sizeof(double) );
-   if (c2glo == nullptr || vec_g == nullptr) return ierr = 1;
-
-   #pragma omp parallel num_threads(np)
-   {
-      // Get thread ID and column partition
-      int mythid = omp_get_thread_num();
-      int bsize = nn/np;
-      int resto = nn%np;
-      int firstcol, ncolth, lastcol;
-      if (mythid <= resto) {
-         ncolth = bsize+1;
-         firstcol = mythid*ncolth;
-         if (mythid == resto) ncolth--;
-      } else {
-         ncolth = bsize;
-         firstcol = mythid*bsize + resto;
-      }
-      lastcol = firstcol + ncolth;
-
-      // Estimate number of rows and first position for this chunk of columns
-      int pos_g = iat_patt[firstcol];
-      int ind_Z = pt_THpart[mythid];
-      int ind_col_Z = pt_THcol[mythid];
-
-      // Set proper position in g
-      double *g_scr = &(vec_g[pos_g]);
-
-      // Query work space for DGEQRF and DORGQR
-      lapack_int ierr_lapack;
-      lapack_int l_nn = static_cast<lapack_int>(std::max(ntv,nrmax_blk));
-      lapack_int l_mm = static_cast<lapack_int>(ntv);
-      lapack_int l_kk = static_cast<lapack_int>(ntv);
-      double query_work_1;
-      double query_work_2;
-      double *BB_scr = nullptr;
-      double *tau = nullptr;
-      double *work = nullptr;
-
-      lapack_int lwork = -1;
-      dgeqrf(&l_nn,&l_mm,BB_scr,&l_nn,tau,&query_work_1,&lwork,&ierr_lapack);
-      if (ierr_lapack != 0){
-         #pragma omp atomic write
-         ierr = 4;
-      }
-      dorgqr(&l_nn,&l_nn,&l_kk,BB_scr,&l_nn,tau,&query_work_2,&lwork,&ierr_lapack);
-      if (ierr_lapack != 0){
-         #pragma omp atomic write
-         ierr = 4;
-      }
-      #pragma omp barrier
-      if (ierr > 0) goto exit_pragma;
-      lwork = static_cast<lapack_int>(std::max(query_work_1,query_work_2));
-
-      // Allocate private workspace
-      BB_scr = (double*) malloc( (nrmax_blk*nrmax_blk)*sizeof(double) );
-      tau = (double*) malloc( ntv*sizeof(double) );
-      work = (double*) malloc( lwork*sizeof(double) );
-      if (BB_scr == nullptr || tau == nullptr || work == nullptr){
-         #pragma omp atomic write
-         ierr = 2;
-      }
-      if (ierr > 0) goto exit_pragma;
-
-      // Create mapping from coarse node numbering to global (original) numbering
-      #pragma omp for
-      for (int i = 0; i < nn; i++){
-         int k = fcnode[i];
-         if (k >= 0) c2glo[k] = i;
-      }
-
-      // Loop over the current chunk of columns
-      int ind_g;
-      ind_g = 0;
-      int istart_patt, iend_patt;
-      iend_patt = iat_patt[firstcol];
-      for (int icol = firstcol; icol < lastcol; icol++){
-
-         // Set pt_Z
-         pt_Z[icol] = ind_Z;
-         pt_col_Z[icol] = ind_col_Z;
-
-         // Check that this is a FINE node
-         if (fcnode[icol] < 0){
-
-            istart_patt = iend_patt;
-            iend_patt = iat_patt[icol+1];
-            int nr_BB_loc = iend_patt-istart_patt;
-
-            // Check that the row is not empty
-            if (nr_BB_loc > 0){
-               // Copy TV into BB_scr
-               int k = 0;
-               for (int i = istart_patt; i < iend_patt; i++){
-                  int i_F = c2glo[ja_patt[i]];
-                  int kk = k;
-                  for (int j = 0; j < ntv; j++){
-                     BB_scr[kk] = TV[i_F][j];
-                     kk += nr_BB_loc;
-                  }
-                  k++;
-               }
-               // Copy TV into g
-               for (int j = 0; j < ntv; j++) g_scr[ind_g+j] = TV[icol][j];
-
-               /* form of op(A) & op(B) to use in matrix vector multiplication */
-               char const *chn = "N", *cht = "T";
-               /* scalar values to use in dgemv */
-               double const one = 1.0, mone = -1.0;
-               lapack_int const oneint = 1;
-
-               // Compute g = g - BB^T*coef_P0
-               lapack_int const b_m = static_cast<lapack_int>( nr_BB_loc );
-               lapack_int const b_n = static_cast<lapack_int>( ntv );
-               dgemv( cht, &b_m, &b_n, &mone, BB_scr, &b_m, &(coef_P0[istart_patt]),
-                      &oneint, &one, &(g_scr[ind_g]), &oneint );
-
-               // Perform QR on BB
-               l_nn = static_cast<lapack_int>(nr_BB_loc);
-               lapack_int l_ll = l_nn;
-               lapack_int i_lpk_1, i_lpk_2, i_lpk_3;
-               dgeqrf(&l_nn,&l_mm,BB_scr,&l_ll,tau,work,&lwork,&i_lpk_1);
-
-               // Solve transposed triangular system
-               char const *chu = "U";
-               dtrtrs(chu,cht,chn,&l_mm,&oneint,BB_scr,&l_ll,&(g_scr[ind_g]),&l_mm,&i_lpk_2);
-
-               // Transform QQ from Householder rotation to standard form
-               dorgqr(&l_nn,&l_nn,&l_kk,BB_scr,&l_ll,tau,work,&lwork,&i_lpk_3);
-               if (i_lpk_1 || i_lpk_2 || i_lpk_3){
-                  #pragma omp atomic write
-                  ierr = 4;
-                  goto exit_loop_icol;
-               }
-
-               // Update coef_P0 to ensure the TV constraint: coef_P0 += QQ*g
-               dgemv( chn, &b_m, &b_n, &one, BB_scr, &b_m, &(g_scr[ind_g]),
-                      &oneint, &one, &(coef_P0[istart_patt]), &oneint );
-
-               // Copy the last columns of QQ (stored in BB_scr) into Z
-               int nt_blk_Z = nr_BB_loc*(nr_BB_loc-ntv);
-               memcpy(&(mat_Z[ind_Z]),&(BB_scr[nr_BB_loc*ntv]),nt_blk_Z*sizeof(double));
-
-               // Update pointers in Z and g
-               ind_Z += nt_blk_Z;
-               ind_col_Z += nr_BB_loc-ntv;
-               ind_g += ntv;
+    iReg nrmax_blk = 0;
+    #pragma omp parallel num_threads(np)
+    {
+        int mythid = omp_get_thread_num();
+        iReg bsize = nn / np;
+        iReg resto = nn % np;
+        iReg firstcol, ncolth;
+        if (mythid <= resto) {
+            ncolth = bsize + 1;
+            firstcol = mythid * ncolth;
+            if (mythid == resto) ncolth--;
+        } else {
+            ncolth = bsize;
+            firstcol = mythid * bsize + resto;
+        }
+        iReg lastcol = firstcol + ncolth;
+        iExt nt = 0;
+        iReg nc = 0;
+        iReg local_max = 0;
+        iExt iend = iat_patt[firstcol];
+        for (iReg i = firstcol; i < lastcol; ++i) {
+            iExt istart = iend;
+            iend = iat_patt[i + 1];
+            iReg len = static_cast<iReg>(iend - istart);
+            iReg lenc = len - ntv;
+            if (lenc > 0) {
+                nc += lenc;
+                nt += static_cast<iExt>(len) * static_cast<iExt>(lenc);
             }
+            local_max = std::max(local_max, len);
+        }
+        #pragma omp critical
+        {
+            nrmax_blk = std::max(nrmax_blk, local_max);
+        }
+        pt_THpart[mythid + 1] = nt;
+        pt_THcol[mythid + 1] = nc;
+    }
 
-         }
-      } // End loop over columns
-      exit_loop_icol: ;
+    pt_THpart[0] = 0;
+    for (int ip = 0; ip < np; ++ip) pt_THpart[ip + 1] += pt_THpart[ip];
+    pt_THcol[0] = 0;
+    for (int ip = 0; ip < np; ++ip) pt_THcol[ip + 1] += pt_THcol[ip];
 
-      // Free private workspace
-      free(BB_scr);
-      free(tau);
-      free(work);
+    iExt nrows_Z = iat_patt[nn];
+    iReg ncols_Z = pt_THcol[np];
+    iExt nterm_Z = pt_THpart[np];
+    pt_Z     = static_cast<iExt*>(std::malloc((static_cast<std::size_t>(nn) + 1) * sizeof(iExt)));
+    pt_col_Z = static_cast<iReg*>(std::malloc((static_cast<std::size_t>(nn) + 1) * sizeof(iReg)));
+    mat_Z    = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(nterm_Z) * sizeof(rExt)));
+    vec_f    = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(nrows_Z) * sizeof(rExt)));
+    if (!mat_Z || !pt_Z || !pt_col_Z || !vec_f) return 3;
 
-      // Exit point
-      exit_pragma: ;
+    iReg *c2glo = static_cast<iReg*>(std::malloc(static_cast<std::size_t>(nn_C) * sizeof(iReg)));
+    rExt *vec_g = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(nrows_Z) * sizeof(rExt)));
+    if (!c2glo || !vec_g) return 1;
 
-   } // End of parallel region
+    #pragma omp parallel num_threads(np)
+    {
+        int mythid = omp_get_thread_num();
+        iReg bsize = nn / np;
+        iReg resto = nn % np;
+        iReg firstcol, ncolth;
+        if (mythid <= resto) {
+            ncolth = bsize + 1;
+            firstcol = mythid * ncolth;
+            if (mythid == resto) ncolth--;
+        } else {
+            ncolth = bsize;
+            firstcol = mythid * bsize + resto;
+        }
+        iReg lastcol = firstcol + ncolth;
 
-   // Gather vec_f
-   #pragma omp parallel for num_threads(np)
-   for (int icol = 0; icol < nn_C; icol++){
-       int istart = iat_Tpatt[icol];
-       int iend = iat_Tpatt[icol+1];
-       int irow = c2glo[icol];
-       int istart_A = iat_A[irow];
-       int iend_A = iat_A[irow+1];
-       gather_f(iend-istart,&(ja_Tpatt[istart]),iend_A-istart_A,&(ja_A[istart_A]),
-                &(coef_A[istart_A]),&(vec_f[istart]));
-   }
+        iExt pos_g = iat_patt[firstcol];
+        iExt ind_Z = pt_THpart[mythid];
+        iReg ind_col_Z = pt_THcol[mythid];
+        rExt *g_scr = &(vec_g[pos_g]);
 
-   // Set last pointer in pt_Z
-   pt_Z[nn] = nterm_Z;
-   pt_col_Z[nn] = ncols_Z;
+        lapack_int ierr_lapack;
+        lapack_int l_nn = static_cast<lapack_int>(std::max(ntv, nrmax_blk));
+        lapack_int l_mm = static_cast<lapack_int>(ntv);
+        lapack_int l_kk = static_cast<lapack_int>(ntv);
+        rExt query_work_1 = 0.0, query_work_2 = 0.0;
+        rExt *BB_scr = nullptr, *tau = nullptr, *work = nullptr;
 
-   // Free shared scratches
-   free(c2glo);
-   free(vec_g);
+        lapack_int lwork = -1;
+        dgeqrf(&l_nn, &l_mm, BB_scr, &l_nn, tau, &query_work_1, &lwork, &ierr_lapack);
+        if (ierr_lapack != 0) {
+            #pragma omp atomic write
+            ierr = 4;
+        }
+        dorgqr(&l_nn, &l_nn, &l_kk, BB_scr, &l_nn, tau, &query_work_2, &lwork, &ierr_lapack);
+        if (ierr_lapack != 0) {
+            #pragma omp atomic write
+            ierr = 4;
+        }
+        #pragma omp barrier
+        if (ierr > 0) goto exit_pragma;
+        lwork = static_cast<lapack_int>(std::max(query_work_1, query_work_2));
 
-   return ierr;
+        BB_scr = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(nrmax_blk) * static_cast<std::size_t>(nrmax_blk) * sizeof(rExt)));
+        tau    = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(ntv) * sizeof(rExt)));
+        work   = static_cast<rExt*>(std::malloc(static_cast<std::size_t>(lwork) * sizeof(rExt)));
+        if (!BB_scr || !tau || !work) {
+            #pragma omp atomic write
+            ierr = 2;
+        }
+        if (ierr > 0) goto exit_pragma;
 
+        #pragma omp for
+        for (iReg i = 0; i < nn; ++i) {
+            iReg k = fcnode[i];
+            if (k >= 0) c2glo[k] = i;
+        }
+
+        {
+            std::size_t ind_g = 0;
+            iExt iend_patt = iat_patt[firstcol];
+            for (iReg icol = firstcol; icol < lastcol; ++icol) {
+                pt_Z[icol] = ind_Z;
+                pt_col_Z[icol] = ind_col_Z;
+                if (fcnode[icol] < 0) {
+                    iExt istart_patt = iend_patt;
+                    iend_patt = iat_patt[icol + 1];
+                    iReg nr_BB_loc = static_cast<iReg>(iend_patt - istart_patt);
+                    if (nr_BB_loc > 0) {
+                        std::size_t k = 0;
+                        for (iExt i = istart_patt; i < iend_patt; ++i) {
+                            iReg i_F = c2glo[ja_patt[i]];
+                            std::size_t kk = k;
+                            for (iReg j = 0; j < ntv; ++j) {
+                                BB_scr[kk] = TV[i_F][j];
+                                kk += static_cast<std::size_t>(nr_BB_loc);
+                            }
+                            ++k;
+                        }
+                        for (iReg j = 0; j < ntv; ++j) g_scr[ind_g + static_cast<std::size_t>(j)] = TV[icol][j];
+
+                        const char *chn = "N", *cht = "T", *chu = "U";
+                        const rExt one = 1.0, mone = -1.0;
+                        const lapack_int oneint = 1;
+                        const lapack_int b_m = static_cast<lapack_int>(nr_BB_loc);
+                        const lapack_int b_n = static_cast<lapack_int>(ntv);
+
+                        dgemv(cht, &b_m, &b_n, &mone, BB_scr, &b_m, &(coef_P0[istart_patt]),
+                              &oneint, &one, &(g_scr[ind_g]), &oneint);
+
+                        l_nn = static_cast<lapack_int>(nr_BB_loc);
+                        lapack_int l_ll = l_nn;
+                        lapack_int i_lpk_1, i_lpk_2, i_lpk_3;
+                        dgeqrf(&l_nn, &l_mm, BB_scr, &l_ll, tau, work, &lwork, &i_lpk_1);
+                        dtrtrs(chu, cht, chn, &l_mm, &oneint, BB_scr, &l_ll, &(g_scr[ind_g]), &l_mm, &i_lpk_2);
+                        dorgqr(&l_nn, &l_nn, &l_kk, BB_scr, &l_ll, tau, work, &lwork, &i_lpk_3);
+                        if (i_lpk_1 || i_lpk_2 || i_lpk_3) {
+                            #pragma omp atomic write
+                            ierr = 4;
+                            goto exit_loop_icol;
+                        }
+
+                        dgemv(chn, &b_m, &b_n, &one, BB_scr, &b_m, &(g_scr[ind_g]),
+                              &oneint, &one, &(coef_P0[istart_patt]), &oneint);
+
+                        std::size_t nt_blk_Z = static_cast<std::size_t>(nr_BB_loc) * static_cast<std::size_t>(nr_BB_loc - ntv);
+                        std::memcpy(&(mat_Z[ind_Z]),
+                                    &(BB_scr[static_cast<std::size_t>(nr_BB_loc) * static_cast<std::size_t>(ntv)]),
+                                    nt_blk_Z * sizeof(rExt));
+                        ind_Z += static_cast<iExt>(nt_blk_Z);
+                        ind_col_Z += nr_BB_loc - ntv;
+                        ind_g += static_cast<std::size_t>(ntv);
+                    }
+                }
+            }
+        }
+    exit_loop_icol:
+        std::free(BB_scr);
+        std::free(tau);
+        std::free(work);
+    exit_pragma:
+        ;
+    }
+
+    #pragma omp parallel for num_threads(np)
+    for (iReg icol = 0; icol < nn_C; ++icol) {
+        iExt istart = iat_Tpatt[icol];
+        iExt iend = iat_Tpatt[icol + 1];
+        iReg irow = c2glo[icol];
+        iExt istart_A = iat_A[irow];
+        iExt iend_A = iat_A[irow + 1];
+        gather_f(static_cast<iReg>(iend - istart), &(ja_Tpatt[istart]),
+                 static_cast<iReg>(iend_A - istart_A), &(ja_A[istart_A]),
+                 &(coef_A[istart_A]), &(vec_f[istart]));
+    }
+
+    pt_Z[nn] = nterm_Z;
+    pt_col_Z[nn] = ncols_Z;
+
+    std::free(c2glo);
+    std::free(vec_g);
+    return ierr;
 }

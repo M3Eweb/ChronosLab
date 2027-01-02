@@ -112,106 +112,91 @@ int main(int argc, const char* argv[]){
 
    // Set variables for DEBUG
    bool verb = 1;
+   DebEnv.SetLogNames("EMIN_MAIN_Logfile", "EMIN_thid_Logfile.");
    DebEnv.SetDebEnv(np,"w");
 
    // Read the matrix
-   int nn_A, nt_A;
-   int *iat_A, *ja_A;
-   double *coef_A;
-   ierr = readCSRmat(&nn_A, &kk, &nt_A, &iat_A, &ja_A, &coef_A, MAT_file, BINREAD);
+   iReg nn_A, kk_mat;
+   iExt nt_A;
+   iExt *iat_A;
+   iReg *ja_A;
+   rExt *coef_A;
+   ierr = readCSRmat(&nn_A, &kk_mat, &nt_A, &iat_A, &ja_A, &coef_A, MAT_file, BINREAD);
    if (ierr != 0) exit(ierr);
 
    std::cout << "Matrix read" << std::endl;
 
-   // Print the input matrix
    if (DUMP_MATIN){
       std::cout << "Printing input Matrix" << std::endl;
       FILE *ofile = fopen("mat_input.csr","w"); if (!ofile) exit(1);
-      for (int i = 0; i < nn_A; i++){
-          for (int j = iat_A[i]; j < iat_A[i+1]; j++){
-             fprintf(ofile,"%10d %10d %25.15e\n",i+1,ja_A[j]+1,coef_A[j]);
-          }
-      }
+      wrCSRmat(ofile, false, nn_A, iat_A, ja_A, coef_A);
       fclose(ofile);
    }
 
    // Read initial prolongation
-   int nn_P, nt_P;
-   int *iat_P, *ja_P;
-   double *coef_P;
-   ierr = readCSRmat(&nn_P, &kk, &nt_P, &iat_P, &ja_P, &coef_P, PROL_file, BINREAD);
+   iReg nn_P;
+   iExt nt_P;
+   iExt *iat_P;
+   iReg *ja_P;
+   rExt *coef_P;
+   ierr = readCSRmat(&nn_P, &kk_mat, &nt_P, &iat_P, &ja_P, &coef_P, PROL_file, BINREAD);
    if (ierr != 0) exit(ierr);
 
    std::cout << "Prolongation read" << std::endl;
 
-   // Print the input prolongation
    if (DUMP_MATIN){
       std::cout << "Printing input Prolongation" << std::endl;
       FILE *ofile = fopen("prol_input.csr","w"); if (!ofile) exit(1);
-      for (int i = 0; i < nn_P; i++){
-          for (int j = iat_P[i]; j < iat_P[i+1]; j++){
-             fprintf(ofile,"%10d %10d %25.15e\n",i+1,ja_P[j]+1,coef_P[j]);
-          }
-      }
+      wrCSRmat(ofile, false, nn_P, iat_P, ja_P, coef_P);
       fclose(ofile);
    }
 
-   // Read patten
-   int nn_patt, nt_patt;
-   int *iat_patt, *ja_patt;
-   double *coef_tmp;
-   ierr = readCSRmat(&nn_patt, &kk, &nt_patt, &iat_patt, &ja_patt, &coef_tmp,
+   // Read pattern
+   iReg nn_patt;
+   iExt nt_patt;
+   iExt *iat_patt;
+   iReg *ja_patt;
+   rExt *coef_tmp;
+   ierr = readCSRmat(&nn_patt, &kk_mat, &nt_patt, &iat_patt, &ja_patt, &coef_tmp,
                      PATT_file, BINREAD);
    if (ierr != 0) exit(ierr);
 
    std::cout << "Pattern read" << std::endl;
 
-   // Print the input pattern
    if (DUMP_MATIN){
       std::cout << "Printing input pattern" << std::endl;
       FILE *ofile = fopen("patt_input.csr","w"); if (!ofile) exit(1);
-      for (int i = 0; i < nn_patt; i++){
-          for (int j = iat_patt[i]; j < iat_patt[i+1]; j++){
-             fprintf(ofile,"%10d %10d %25.15e\n",i+1,ja_patt[j]+1,coef_tmp[j]);
-          }
-      }
+      wrCSRmat(ofile, false, nn_patt, iat_patt, ja_patt, coef_tmp);
       fclose(ofile);
    }
    free(coef_tmp);
 
    // Read the test space
-   int ntv;
-   // Open the input file
+   iReg ntv;
    std::ifstream fileTV(TV_file);
-   // Read header
-   k = 0;
-   fileTV >> kk >> ntv;
-   if (kk != nn_A) exit(1);
-   // Allocate and read TV matrix
-   double **TV   = (double**) malloc( nn_A*sizeof(double*) );
-   double *TVbuf = (double*) malloc( (ntv*nn_A)*sizeof(double) );
-   for (int i = 0; i < nn_A; i++){
-      TV[i] = &(TVbuf[k]);
-      k += ntv;
-      for (int j = 0; j < ntv; j++) fileTV >> TV[i][j];
+   std::size_t k_tv = 0;
+   fileTV >> kk_mat >> ntv;
+   if (kk_mat != nn_A) exit(1);
+   rExt **TV   = (rExt**) malloc(static_cast<std::size_t>(nn_A)*sizeof(rExt*));
+   rExt *TVbuf = (rExt*) malloc(static_cast<std::size_t>(ntv)*static_cast<std::size_t>(nn_A)*sizeof(rExt));
+   for (iReg i = 0; i < nn_A; i++){
+      TV[i] = &(TVbuf[k_tv]);
+      k_tv += static_cast<std::size_t>(ntv);
+      for (iReg j = 0; j < ntv; j++) fileTV >> TV[i][j];
    }
-   // Close the input fileTV
    fileTV.close();
    std::cout << "TSPACE read " << ntv << std::endl;
 
    // Read fcnode
-   // Open the input file
    std::ifstream fileFC(FC_file);
-   // Allocate fcnode
-   int *fcnode = (int*) malloc( nn_A*sizeof(int) );
-   for (int i = 0; i < nn_A; i++) fileFC >> fcnode[i];
-   // Close the input file
+   iReg *fcnode = (iReg*) malloc(static_cast<std::size_t>(nn_A)*sizeof(iReg));
+   for (iReg i = 0; i < nn_A; i++) fileFC >> fcnode[i];
    fileFC.close();
    std::cout << "FCNODE read " << std::endl;
 
    // Count coarse nodes and adjust indices of coarse nodes
-   int nn_C = 0;
-   for (int i = 0; i < nn_A; i++){
+   iReg nn_C = 0;
+   for (iReg i = 0; i < nn_A; i++){
       if (fcnode[i] > 0) {
          fcnode[i]--;
          nn_C++;
@@ -219,18 +204,12 @@ int main(int argc, const char* argv[]){
    }
    std::cout << "nn_C: " << nn_C << std::endl;
 
-   // --- Local variables for time printing ----------------------------------------------
    std::chrono::duration<double> elapsed_seconds;
-
-   // *** Improve prolongation through Energy Minimization *******************************
-
-   //---START-------------------------------
    auto start = std::chrono::system_clock::now();
-   //---------------------------------------
 
-   int *iat_Pnew;
-   int *ja_Pnew;
-   double *coef_Pnew;
+   iExt *iat_Pnew;
+   iReg *ja_Pnew;
+   rExt *coef_Pnew;
    double emin_info[EMIN_INFO_SZ];
    ierr = EMIN_ImpProl(np,itmax,en_tol,condmax,prec_type,sol_type,nn_A,nn_C,ntv,
                        nt_patt,fcnode,SDPflag,iat_A,ja_A,coef_A,iat_P,ja_P,coef_P,
