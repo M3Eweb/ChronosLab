@@ -123,6 +123,9 @@ int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C
       double *VT = nullptr;         // (DI DIMENSIONE l_mm*l_mm = ntv*ntv)  
       double *tau = nullptr;
       double *work = nullptr;
+      std::size_t ind_BB = 0;
+      std::size_t ind_tau = 0;
+      std::size_t nnz_BB = 0;
 
       lapack_int lwork = -1;
       char const *cho = "o", *chs = "s";
@@ -153,9 +156,6 @@ int gather_B_QR(const int np, const rExt condmax, const iReg nn, const iReg nn_C
          if (k >= 0) c2glo[k] = i;
       }
 
-      std::size_t ind_BB = 0;
-      std::size_t ind_tau = 0;
-      std::size_t nnz_BB = 0;
       iExt istart_patt, iend_patt;
       for (iReg icol = firstcol; icol < lastcol; icol++){
          if (fcnode[icol] < 0){
